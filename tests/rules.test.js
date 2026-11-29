@@ -519,4 +519,11 @@ test('Dodge and Parry change by as much as an attack can really trade', () => {
   assert.strictEqual(R.maneuverDefense([atk(8, 8)], on('power'), [10, 10]), 0);
 });
 
+test('Minion can be taken any number of times, and needs no detail; Sidekick only once', () => {
+  const issues = (...ids) => R.validate(base({ advantages: ids.map((id, i) => ({ id, ranks: 1, detail: '', uid: 'a' + i })) })).map((w) => w.text).filter((t) => /Minion|Sidekick/.test(t));
+  assert.deepStrictEqual(issues('minion', 'minion', 'minion'), []);
+  assert.deepStrictEqual(issues('sidekick'), []);
+  assert.ok(/Sidekick is taken more than once/.test(issues('sidekick', 'sidekick').join()));
+});
+
 console.log(`\n${n} tests passed`);

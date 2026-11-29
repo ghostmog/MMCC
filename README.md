@@ -18,7 +18,8 @@ A standalone application is planned soon.
   - Drag a power's header to move it. Drag its corner to resize it. Drag the effects inside to rearrange them..
   - Click a power or effect header to hide it. Double-click a power's name to rename it.
 - **Equipment** (Powers tab, under your powers): bought with points from the Equipment advantage.
-- **Allies** (Sheet): build a Minion, Sidekick or Summon as its own character. Its budget follows the hero's rank.
+- **Minions**: choose or create a minion on each Minion or Sidekick advantage, or Summon effect. Build, play and
+  manage them on the Minions tab. Their budgets follow the hero's ranks.
 - **Earlier versions** (⋯ menu): restore an older version of a character. Versions are saved when you open it, every
   ten minutes while you edit, and before big changes.
 - **Recently deleted** (⋯ menu on the character list): restore characters deleted in the last 30 days.

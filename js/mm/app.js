@@ -96,7 +96,7 @@
       e.mods = listOf(e.mods).filter((m) => typeof m.id === 'string' && m.id);
       e.cfg = objOr(e.cfg);
       if ('options' in e.cfg) e.cfg.options = listOf(e.cfg.options);
-      for (const k of ['trait', 'resist', 'skill', 'text']) if (k in e.cfg && typeof e.cfg[k] !== 'string') delete e.cfg[k];
+      for (const k of ['trait', 'resist', 'skill', 'text', 'minion']) if (k in e.cfg && typeof e.cfg[k] !== 'string') delete e.cfg[k];
       if ('label' in e) e.label = str(e.label);
       if (typeof e.mode !== 'string') delete e.mode;
     }
@@ -138,6 +138,7 @@
     const seen = {};
     s.advantages = listOf(s.advantages).filter((a) => typeof a.id === 'string' && a.id).map((a) => {
       seen[a.id] = (seen[a.id] || 0) + 1;
+      if (typeof a.minion !== 'string') delete a.minion;
       return Object.assign(a, { detail: str(a.detail), uid: typeof a.uid === 'string' && a.uid ? a.uid : `${a.id}-${seen[a.id]}` });
     });
     if (typeof s.parent !== 'string') delete s.parent;
@@ -390,44 +391,52 @@
   // inspector (limits and issues) and status bar around the current tab.
   function renderChar(c) {
     S = c;
-    // An ally (a minion, sidekick or summoned creature) keeps its budget in step with its hero's advantage or effect.
-    const hero = S.parent ? SHELL.loadChar(S.parent) : null;
-    const slot = hero && allySlots(hero).find((x) => x.key === S.ally);
-    if (slot && int(S.budget) !== slot.budget) S.budget = slot.budget;
+    // A minion is shown on its hero's Minions tab: H is whose header and tabs these are, which is the hero's while a
+    // minion is open (inMinion), and changes made there are saved to the hero. A minion's budget keeps in step with
+    // the advantage or effect it's chosen for, and its rules with its hero's.
+    const H = SHELL.rootOf(S), inMinion = H.id !== S.id, rows = curRows = minionRows(H);
+    const mine = inMinion ? rows.find((r) => r.kid === S) : null;
+    for (const r of rows) if (r.slot && r.kid && r.slot.name !== (r.kid.name || '')) r.slot.rename(r.slot.name = r.kid.name || '');   // (renamed since)
+    if (mine && mine.slot) { S.budget = mine.slot.budget; S.bonus = 0; }
+    if (inMinion && (S.rules !== H.rules || S.rulesName !== H.rulesName)) { for (const k of ['rules', 'rulesName']) if (H[k] === undefined) delete S[k]; else S[k] = H[k]; }
+    const put = (set) => (v) => { set(v); if (inMinion) SHELL.saveOther(H); };
+    const asHero = (fn) => () => { if (inMinion) openAt(H.id, 'sheet'); fn(); };
+    if (ui.tab === 'minions' && (inMinion || !rows.length)) ui.tab = 'sheet';
+    noteMinions(H, rows, inMinion || ui.tab === 'minions');
+    R.setRules(H);
+    const ht = R.totals(H), hBudget = budgetOf(H), hLeft = hBudget - ht.total, hScale = Math.max(hBudget, ht.total, 1);
     R.setRules(S);
     const ctx = { t: R.totals(S), d: R.derive(S), lim: R.checkLimits(S), warn: R.validate(S) };
     measCtx = { size: ctx.d.size, str: ctx.d.ab.STR }; curWarn = ctx.warn;   // (str: for Strength-based Damage's range, R.effRange)
-    const views = { sheet: viewSheet, abilities: viewAbilities, skills: viewSkills, advantages: viewAdvantages, powers: viewPowers, bio: viewBio };
+    const views = { sheet: viewSheet, abilities: viewAbilities, skills: viewSkills, advantages: viewAdvantages, powers: viewPowers, bio: viewBio, minions: viewMinions };
     if (!views[ui.tab]) ui.tab = 'sheet';
     const view = views[ui.tab](ctx);
-    const { t, lim, warn } = ctx, budget = budgetOf(S), left = budget - t.total, bad = lim.list.length, scale = Math.max(budget, t.total, 1);
+    const { t, lim, warn } = ctx, budget = budgetOf(S), left = budget - t.total, bad = lim.list.length;
     const nIss = bad + warn.length;
     if (ui.insTab !== 'issues') ui.insTab = 'limits';
     return [SHELL.frame({
       brand: 'MMCC', brandTitle: 'Back to your characters',
       // The hero: a big portrait, the name, and power level and budget under it.
-      title: h('div', { class: 'tb-hero' }, SHELL.avatar(),
+      title: h('div', { class: 'tb-hero' }, SHELL.avatar(H),
         h('div', { class: 'tb-hero-txt' },
-          textIn('name', S.name, (v) => S.name = v, { class: 'hero-name', placeholder: 'Hero name', 'aria-label': 'Hero name' }),
+          textIn('name', H.name, put((v) => H.name = v), { class: 'hero-name', placeholder: 'Hero name', 'aria-label': 'Hero name' }),
           h('div', { class: 'tb-hero-row' },
-            tbSpin('PL', 'pl', S.pl, (v) => { S.pl = Math.max(1, v); if (!slot) S.budget = S.pl * 15; }, 1, slot ? 'Power level: sets the limits' : 'Power level: sets the limits, and the budget to PL × 15'),
-            // (an ally's budget is set by its hero's advantage or effect)
-            slot ? h('span', { class: 'tb-field tb-ally', title: `Set by ${hero.name || 'their hero'}’s ${slot.from}` }, h('label', {}, 'Budget'), h('b', {}, S.budget), h('small', {}, `from ${hero.name || 'their hero'}’s ${slot.from}`))
-              : tbSpin('Budget', 'budget', S.budget, (v) => S.budget = Math.max(0, v), 0, 'Character points to spend'),
+            tbSpin('PL', 'pl', H.pl, put((v) => { H.pl = Math.max(1, v); H.budget = H.pl * 15; }), 1, 'Power level: sets the limits, and the budget to PL × 15'),
+            tbSpin('Budget', 'budget', H.budget, put((v) => H.budget = Math.max(0, v)), 0, 'Character points to spend'),
             // (bonus points earned in play, added to the budget)
-            slot ? null : tbSpin('Bonus', 'bonus', S.bonus, (v) => S.bonus = Math.max(0, v), 0, 'Bonus character points earned in play, added to the budget'),
-            slot || int(S.budget) === int(S.pl) * 15 ? null : h('button', { class: 'tb-note', title: `Set the budget back to PL × 15 (${pts(int(S.pl) * 15)})`, onclick: () => { S.budget = int(S.pl) * 15; commit(); } }, 'reset')))),
-      back: hero ? () => SHELL.openById(hero.id) : goHome, backTitle: hero ? `Back to ${hero.name || 'their hero'}` : 'Back to your characters',
-      right: [rulesSelect()],
-      actions: [SHELL.tbBtn([SHELL.icon('download'), h('span', {}, 'Export')], () => SHELL.exportChar(S, S.name || 'hero'), 'Save this hero as a .json file', 'tb-export'),
+            tbSpin('Bonus', 'bonus', H.bonus, put((v) => H.bonus = Math.max(0, v)), 0, 'Bonus character points earned in play, added to the budget'),
+            int(H.budget) === int(H.pl) * 15 ? null : h('button', { class: 'tb-note', title: `Set the budget back to PL × 15 (${pts(int(H.pl) * 15)})`, onclick: () => { put(() => H.budget = int(H.pl) * 15)(); commit(); } }, 'reset')))),
+      back: goHome, backTitle: 'Back to your characters',
+      right: [rulesSelect(H, put)],
+      actions: [SHELL.tbBtn([SHELL.icon('download'), h('span', {}, 'Export')], () => SHELL.exportChar(H, H.name || 'hero'), 'Save this hero as a .json file', 'tb-export'),
         SHELL.menuBtn(SHELL.icon('more'), () => [
-          ['Print…', printDialog, 'Print the character sheet for the table (choose what to include)'],
-          ['Copy as text', () => copyText(statText(S, false), 'Stat block'), 'The whole character as a plain-text stat block, to paste anywhere'],
-          ['Copy as Markdown', () => copyText(statText(S, true), 'Stat block'), 'The stat block with bold labels, for Discord, forums and notes apps'],
+          ['Print…', asHero(() => printDialog()), 'Print the character sheet for the table (choose what to include)'],
+          ['Copy as text', () => copyText(statText(H, false), 'Stat block'), 'The whole character as a plain-text stat block, to paste anywhere'],
+          ['Copy as Markdown', () => copyText(statText(H, true), 'Stat block'), 'The stat block with bold labels, for Discord, forums and notes apps'],
           ['Import a character…', SHELL.importFile, 'Open a character from a .json file'],
           ['New character', () => SHELL.newChar()],
-          ['Homebrew rules…', () => BREWUI.open(S.rules)],
-          ['Earlier versions…', SHELL.showVersions, 'Restore this character as it was earlier'],
+          ['Homebrew rules…', () => BREWUI.open(H.rules)],
+          ['Earlier versions…', asHero(() => SHELL.showVersions()), 'Restore this character as it was earlier'],
           ['Text size…', SHELL.showTextSize, 'Make everything larger or smaller (Ctrl + / Ctrl −)'],
           ['Keyboard shortcuts', SHELL.showShortcuts, 'Every shortcut in the app (or press ?)'],
           // (development build only: the reveal tuner, and js/mm/bio-arrange.js)
@@ -435,22 +444,29 @@
             ['Arrange Biography tiles…', () => { ui.tab = 'bio'; commit(); BIOARRANGE.start(arrangeHost); }, 'Development: move and resize the Biography tiles']] : [])], 'Print, import, new character, homebrew rules, animation')],
       nav: [
         { id: 'sheet', label: 'Sheet', group: '', title: 'The character sheet, for play (Ctrl+1)' },
-        { id: 'abilities', label: 'Abilities & Defenses', group: 'Build', count: tabCount(t.ab + t.def), color: '--seg-ab', title: 'Ctrl+2' },
-        { id: 'skills', label: 'Skills', group: 'Build', count: skillsTabCount(t), color: '--seg-sk', title: 'Ctrl+3' },
-        { id: 'advantages', label: 'Advantages', group: 'Build', count: tabCount(t.adv), color: '--seg-adv', title: 'Ctrl+4' },
-        { id: 'powers', label: 'Powers', group: 'Build', count: tabCount(t.pw), color: '--seg-pw', title: 'Ctrl+5' },
-        { id: 'bio', label: 'Biography', group: '', title: 'Who the hero is: identity, backstory, relationships, complications (Ctrl+6)' }],
-      tab: ui.tab, onTab: goTab,
+        { id: 'abilities', label: 'Abilities & Defenses', group: 'Build', count: tabCount(ht.ab + ht.def), color: '--seg-ab', title: 'Ctrl+2' },
+        { id: 'skills', label: 'Skills', group: 'Build', count: skillsTabCount(ht), color: '--seg-sk', title: 'Ctrl+3' },
+        { id: 'advantages', label: 'Advantages', group: 'Build', count: tabCount(ht.adv), color: '--seg-adv', title: 'Ctrl+4' },
+        { id: 'powers', label: 'Powers', group: 'Build', count: tabCount(ht.pw), color: '--seg-pw', title: 'Ctrl+5' },
+        { id: 'bio', label: 'Biography', group: '', title: 'Who the hero is: identity, backstory, relationships, complications (Ctrl+6)' },
+        // (only for a hero that has, or has had, something that grants one)
+        ...(rows.length ? [{ id: 'minions', label: 'Minions', group: '', color: '--seg-mn', title: 'Minions, sidekicks and summoned creatures (Ctrl+7)',
+          count: `${rows.filter((r) => r.kid).length} / ${rows.filter((r) => r.kid || !r.barred).length}`,
+          cls: Date.now() - flashAt < FLASH_MS ? 'flash' : null, style: Date.now() - flashAt < FLASH_MS ? `--flash-from:-${Date.now() - flashAt}ms` : null }] : [])],
+      key: 'c:' + H.id, tab: inMinion ? 'minions' : ui.tab, onTab: inMinion ? (id) => openAt(H.id, id) : goTab,
+      strip: inMinion || ui.tab === 'minions' ? minionStrip(H, rows, ctx) : null, mainKey: inMinion ? `mn:${S.id}:${ui.tab}` : null,
+
       // The character point gauge, under the logo in the middle of the header: spent of budget, the spend split by
       // category (each segment and the tab counts say which), and what's left.
-      band: h('div', { class: 'tb-gauge', title: SEGMENTS.map(([k, l]) => `${l}: ${pts(t[k])}`).join('\n') },
-        h('span', { class: 'band-total' + (left < 0 ? ' over' : left === 0 ? ' exact' : '') }, `${t.total}`, h('small', {}, ` / ${pts(budget)}`)),
-        h('div', { class: 'meter band-meter', role: 'img', 'aria-label': `Spent ${t.total} of ${budget} character points` },
-          SEGMENTS.map(([k, l, col]) => t[k] > 0 ? h('span', { title: `${l} ${pts(t[k])}`, 'data-anim': 'band:' + k, style: `width:${100 * t[k] / scale}%;background:var(${col})` }) : null))),
+      band: h('div', { class: 'tb-gauge', title: SEGMENTS.map(([k, l]) => `${l}: ${pts(ht[k])}`).join('\n') },
+        h('span', { class: 'band-total' + (hLeft < 0 ? ' over' : hLeft === 0 ? ' exact' : '') }, `${ht.total}`, h('small', {}, ` / ${pts(hBudget)}`)),
+        h('div', { class: 'meter band-meter', role: 'img', 'aria-label': `Spent ${ht.total} of ${hBudget} character points` },
+          SEGMENTS.map(([k, l, col]) => ht[k] > 0 ? h('span', { title: `${l} ${pts(ht[k])}`, 'data-anim': 'band:' + k, style: `width:${100 * ht[k] / hScale}%;background:var(${col})` }) : null))),
       main: ui.tab === 'sheet' || ui.tab === 'advantages' || ui.tab === 'powers' ? view : h('div', { class: 'stack' }, view),
       inspector: { tabs: [['limits', 'Limits'], ['issues', nIss ? `⚠ Issues (${nIss})` : 'Issues', nIss ? 'bad' : null]], cur: ui.insTab, onTab: (id) => { ui.insTab = id; commit(); },
         body: ui.insTab === 'issues' ? issuesPanel(ctx) : railLimits(ctx) },
       status: [
+        inMinion ? h('span', { class: 'sb-minion' }, kidName(S)) : null,
         h('span', {}, h('b', {}, `${t.total} / ${pts(budget)}`), left > 0 ? ` · ${left} to spend` : left === 0 ? ' · all spent' : h('span', { class: 'over' }, ` · ${-left} over`)),
         h('span', { class: 'sb-sep' }), h('span', {}, `PL ${int(S.pl)}`), h('span', { class: 'sb-sep' }),
         h('button', { class: 'status ' + (bad ? 'bad' : warn.length ? 'warn' : 'ok'), title: bad || warn.length ? 'Show what needs fixing' : 'Within every power level limit', onclick: () => statusClick(bad, warn) },
@@ -459,20 +475,20 @@
     })];
   }
   // Which rules this character is built with: the core rules, or one of the homebrew rule sets loaded here.
-  function rulesSelect() {
+  function rulesSelect(H, put) {
     const sets = R.ruleSets().slice().sort((a, b) => a.name.localeCompare(b.name));
     const opts = [['', 'Core rules']].concat(sets.map((x) => [x.id, x.name]));
-    if (S.rules && !R.ruleSet(S.rules)) opts.push([S.rules, `${S.rulesName || S.rules} (not loaded)`]);
+    if (H.rules && !R.ruleSet(H.rules)) opts.push([H.rules, `${H.rulesName || H.rules} (not loaded)`]);
     opts.push(['__manage', 'Manage homebrew rules…']);
     // Drawn as a chip (a book, "Rules" over the rule set's full name, a warning if it isn't loaded here), with the
     // real dropdown laid invisibly over it, so it opens the usual list.
-    const missing = !!(S.rules && !R.ruleSet(S.rules)), name = !S.rules ? 'Core rules' : (R.ruleSet(S.rules) || {}).name || S.rulesName || S.rules;
-    return h('span', { class: 'tb-rules-pick' + (missing ? ' missing' : '') + (S.rules ? ' has-brew' : ''),
+    const missing = !!(H.rules && !R.ruleSet(H.rules)), name = !H.rules ? 'Core rules' : (R.ruleSet(H.rules) || {}).name || H.rulesName || H.rules;
+    return h('span', { class: 'tb-rules-pick' + (missing ? ' missing' : '') + (H.rules ? ' has-brew' : ''),
       title: `${name}${missing ? ' (not loaded on this device)' : ''}: the rules this hero is built with. Homebrew rules are kept on this device and never part of the published app.` },
       SHELL.icon(missing ? 'warn' : 'book'),
       h('span', { class: 'tbr-txt' }, h('span', { class: 'tbr-cap' }, missing ? 'Rules · not loaded' : 'Rules'), h('b', { class: 'tbr-name' }, name)),
       SHELL.icon('caret'),
-      sel('rules', S.rules || '', opts, (v) => setCharRules(S, v), { id: 'tb-rules', class: 'tb-rules', 'aria-label': 'Rules' }));
+      sel('rules', H.rules || '', opts, put((v) => setCharRules(H, v)), { id: 'tb-rules', class: 'tb-rules', 'aria-label': 'Rules' }));
   }
   function setCharRules(c, v) {
     if (v === '__manage') { setTimeout(() => BREWUI.open(c.rules), 0); return; }
@@ -1683,10 +1699,16 @@
   }
   const powerBlock = (list) => (list || S.powers.filter((p) => !p.equip)).map((p) => h('div', { class: 'pw' }, R.powerLines(p, measCtx).map((l) =>
     h('div', { class: `l i${l.indent}${l.head ? ' head' : ''}` }, l.alt ? '• ' : '', l.name ? h('b', {}, l.name + ': ') : null, l.text, '.'))));
-  // ------------------------------------------------------------ allies (Minion, Sidekick, Summon: p.139–140, 180)
+  // ------------------------------------------------------------ minions (Minion, Sidekick, Summon: p.139–140, 180)
   // What a hero's advantages and effects grant in other characters: a Minion is (15 × rank) points, a Sidekick
-  // (5 × rank), a Summon effect a minion of (15 × rank). Each is a character of its own (js/shell.js allies), tied
-  // to the advantage or effect by `ally` (its key here); its budget follows the hero's rank.
+  // (5 × rank), a Summon effect a minion of (15 × rank), up to its rank in power level. Each minion is a character of
+  // its own, made by one hero and only ever that hero's (its `parent`: js/shell.js allies). Which minion an
+  // advantage or effect is for is chosen there (minionSelect) and kept there, as the minion's id: `minion` on the
+  // advantage, cfg.minion on the effect ('' for none). A minion's budget follows the rank of whatever it's chosen
+  // for, and its rules are its hero's. Making, building and playing them is done on the hero's Minions tab: an
+  // overview of them all, or one of them, with its own pages. While one of them is open it's the open character (so
+  // every page works on it as usual), but the header and tabs are still its hero's (renderChar).
+  //   slot: { key, link: the minion chosen, put(id), rename(name): what the advantage or effect says it's for, … }
   function allySlots(c) {
     const out = [];
     const seen = {};
@@ -1694,31 +1716,213 @@
       seen[a.id] = (seen[a.id] || 0) + 1;
       if (!a.uid) a.uid = `${a.id}-${seen[a.id]}`;
       if (a.id !== 'minion' && a.id !== 'sidekick') continue;
-      const r = Math.max(1, int(a.ranks)), side = a.id === 'sidekick';
-      out.push({ key: 'adv:' + a.uid, role: side ? 'Sidekick' : 'Minion', budget: (side ? 5 : 15) * r, from: `${side ? 'Sidekick' : 'Minion'} ${r}${a.detail ? ` (${a.detail})` : ''}`, name: a.detail || '' });
+      const r = Math.max(1, int(a.ranks)), role = a.id === 'sidekick' ? 'Sidekick' : 'Minion';
+      out.push({ key: 'adv:' + a.uid, role, rank: r, adv: a, budget: (role === 'Sidekick' ? 5 : 15) * r, maxPl: int(c.pl), from: `${role} ${r}`, name: a.detail || '',
+        link: a.minion, put: (id) => { a.minion = id; }, rename: (v) => { a.detail = v; } });
     }
     for (const p of c.powers || []) for (const e of p.effects) if (e.eff === 'summon') {
-      out.push({ key: 'fx:' + e.uid, role: 'Summoned', budget: 15 * Math.max(1, R.effRank(e)), from: `${p.name || 'Summon'} (Summon ${R.effRank(e)})`, name: (e.cfg && e.cfg.text) || '' });
+      const r = Math.max(1, R.effRank(e)), cfg = e.cfg || (e.cfg = {});
+      out.push({ key: 'fx:' + e.uid, role: 'Summoned', rank: r, power: p.uid, fx: e.uid, budget: 15 * r, maxPl: r, from: `${p.name || 'Summon'} (Summon ${r})`, name: cfg.text || '',
+        link: cfg.minion, put: (id) => { cfg.minion = id; }, rename: (v) => { cfg.text = v; } });
     }
     return out;
   }
-  function buildAlly(slot) {
-    save();
-    SHELL.newAlly(S, { name: slot.name || (S.name ? `${S.name}’s ${slot.role.toLowerCase()}` : slot.role), ally: slot.key, pl: int(S.pl), budget: slot.budget, rules: S.rules, rulesName: S.rulesName });
+  // Every minion of a hero, and what it's chosen for, in order: { owner, slot, kid }. A slot with no kid has none
+  // chosen; a kid with no slot isn't chosen for anything. A slot only ever has a minion its own character made, and
+  // a minion is only in one. A sidekick's own minions follow it; minions can't have any themselves (p.139, 180), so
+  // a slot of theirs is `barred`. (Before the choice was kept on the slot, the minion named its slot, as `ally`: that
+  // still counts for a slot where none has been chosen since.) The open character is S itself, not a copy.
+  let curRows = [];
+  function minionRows(hero) {
+    const out = [], seen = new Set([hero.id]);
+    (function add(owner, barred) {
+      const kids = SHELL.alliesOf(owner).filter((k) => !seen.has(k.id)).map((k) => (S && k.id === S.id ? S : k)).sort((x, y) => (x.id < y.id ? -1 : 1));
+      kids.forEach((k) => seen.add(k.id));
+      const slots = allySlots(owner), got = new Map(), free = new Set(kids);
+      const give = (slot, kid) => { if (kid) { got.set(slot, kid); free.delete(kid); } };
+      for (const slot of slots) if (slot.link) give(slot, kids.find((k) => k.id === slot.link && free.has(k)));
+      for (const slot of slots) if (slot.link === undefined) give(slot, kids.find((k) => k.ally === slot.key && free.has(k)));
+      for (const slot of slots) {
+        const kid = got.get(slot) || null;
+        out.push({ owner, slot, kid, barred });
+        if (kid) add(kid, slot.role !== 'Sidekick');
+      }
+      for (const kid of kids) if (free.has(kid)) { out.push({ owner, slot: null, kid, barred: false }); add(kid, false); }
+    })(hero, false);
+    return out;
   }
-  function alliesCard() {
-    const slots = allySlots(S);
-    if (!slots.length) return null;
-    const kids = SHELL.alliesOf(S);
-    return h('section', { class: 'card allies-card' },
-      h('div', { class: 'card-head' }, h('h2', {}, 'Allies'), h('span', { class: 'sub' }, 'Minions, sidekicks and summoned creatures')),
-      h('div', { class: 'ally-rows' }, slots.map((sl) => {
-        const k = kids.find((x) => x.ally === sl.key), spent = k ? R.totals(k).total : 0;
-        return h('div', { class: 'ally-row' },
-          h('div', { class: 'ally-t' }, h('b', {}, k ? (k.name || 'Unnamed ally') : sl.role), h('small', {}, `${sl.from} · ${sl.budget} points`)),
-          k ? h('span', { class: 'ally-pts' + (spent > sl.budget ? ' over' : '') }, `${spent} / ${sl.budget}`) : h('span', { class: 'muted small' }, 'not built yet'),
-          h('button', { class: 'btn small' + (k ? '' : ' primary'), onclick: () => (k ? SHELL.openById(k.id) : buildAlly(sl)) }, k ? 'Open' : 'Build'));
-      })));
+  const kidName = (k) => k.name || 'Unnamed minion';
+  // Open a hero, or one of its minions, at a page. Moving around within a family doesn't fill up the browser's history.
+  let openTab = null;
+  function openAt(id, tab) {
+    if (SHELL.current && SHELL.current.id === id) { goTab(tab); return; }
+    save(); openTab = tab; SHELL.openById(id, { replace: true });
+  }
+  const openMinions = () => openAt(SHELL.rootOf(S).id, 'minions');
+  // Save a change to one of the family. (The open character is saved by the commit that follows.)
+  const keep = (c) => { if (c !== S) SHELL.saveOther(c); };
+  // Choose a minion for a slot (null: none). If it's chosen for another, the two slots trade.
+  function chooseMinion(row, kid) {
+    const was = row.kid, other = kid && curRows.find((r) => r !== row && r.slot && r.kid === kid);
+    const set = (slot, k) => { slot.put(k ? k.id : ''); slot.rename(k ? k.name || '' : ''); };
+    if (kid === was) return;
+    if (other) set(other.slot, was);
+    set(row.slot, kid); keep(row.owner);
+  }
+  // Make a new minion, chosen for a slot. Returns its id. (It's named after the slot or its hero, and numbered if
+  // that name's taken.)
+  function createMinion(row) {
+    save();
+    const { owner, slot } = row, role = slot.role === 'Summoned' ? 'summoned minion' : slot.role.toLowerCase();
+    const names = new Set(curRows.filter((r) => r.kid && r.owner === owner).map((r) => r.kid.name));
+    const base = (!row.kid && slot.name) || (owner.name ? `${owner.name}’s ${role}` : cap(role));
+    let name = base; for (let n = 2; names.has(name); n++) name = `${base} ${n}`;
+    const id = SHELL.newAlly(owner, { name, pl: Math.max(1, Math.min(int(owner.pl) || 1, slot.maxPl)), budget: slot.budget, rules: owner.rules, rulesName: owner.rulesName });
+    slot.put(id); slot.rename(name); keep(owner);
+    return id;
+  }
+  // On an advantage or a Summon effect: the list that chooses its minion, from those this character has made, or
+  // makes a new one (the Minions tab then flashes), with a link to the one chosen.
+  function minionSelect(key) {
+    const row = curRows.find((r) => r.slot && r.owner === S && r.slot.key === key);
+    if (!row) return null;
+    const { slot, kid } = row, what = slot.role === 'Sidekick' ? 'sidekick' : 'minion';
+    if (row.barred) return h('div', { class: 'mn-warn' }, '⚠ Minions can’t have minions of their own.');
+    const made = curRows.filter((r) => r.kid && r.owner === S);
+    return h('div', { class: 'mn-choose' },
+      sel('mn-choose:' + key, kid ? kid.id : '', [['', kid ? `No ${what}` : `Choose a ${what}…`]]
+        .concat(made.map((r) => [r.kid.id, kidName(r.kid) + (r !== row && r.slot ? ` (${r.slot.from})` : '')]), [['+', `+ Create a new ${what}`]]),
+      (v) => { if (v === '+') createMinion(row); else chooseMinion(row, v ? made.find((r) => r.kid.id === v).kid : null); },
+      { class: 'mn-sel' + (kid ? '' : ' none'), 'aria-label': `Which ${what} this is for` }),
+      kid ? h('button', { type: 'button', class: 'mn-go', title: `Open ${kidName(kid)} on the Minions tab`, 'aria-label': `Open ${kidName(kid)}`, onclick: () => openAt(kid.id, 'sheet') }, SHELL.icon('go')) : null);
+  }
+  // Show the advantage or effect a minion's chosen for.
+  function goToSlot(row) {
+    if (row.slot.fx) { openAt(row.owner.id, 'powers'); ui.pwNode = { type: 'effect', id: row.slot.fx }; commit(); return; }
+    openAt(row.owner.id, 'advantages');
+    const el = document.querySelector(`[data-k="mn-choose:${row.slot.key}"]`), tr = el && el.closest('tr');
+    if (tr) { tr.scrollIntoView({ block: 'nearest' }); tr.classList.remove('flash-issue'); void tr.offsetWidth; tr.classList.add('flash-issue'); }
+  }
+  // (what an advantage or effect says it's for goes with its minion. Once the minion's gone, not before: until then,
+  // drawing its hero puts the name back.)
+  const unname = (k) => { const r = curRows.find((x) => x.slot && x.kid && x.kid.id === k.id); if (r) { r.slot.rename(''); SHELL.saveOther(r.owner, true); } };
+  // (from a minion's own pages, these go back to the overview first: it's about to stop being one, or to be gone)
+  async function separateMinion(k) {
+    if (!await CORE.ask(`${kidName(k)} will become a character of its own, on the character list. It can’t be made a minion again.`, { title: 'Make it a separate character?', ok: 'Separate' })) return;
+    openMinions();
+    const c = SHELL.loadChar(k.id); if (!c) return;
+    delete c.parent; delete c.ally; keep(c); unname(k); commit();
+  }
+  const removeMinion = (k) => SHELL.deleteAlly(k, () => { if (S.id === k.id) openMinions(); }, () => unname(k));
+  function removeGrant(row) {
+    row.owner.advantages = row.owner.advantages.filter((a) => a !== row.slot.adv);
+    keep(row.owner); commit();
+  }
+  const minionMenu = (row) => [
+    ['Export…', () => SHELL.exportChar(row.kid, row.kid.name || 'minion'), 'Save it as a .json file'],
+    ['Make it a separate character…', () => separateMinion(row.kid), 'Move it to the character list'],
+    ['Delete…', () => removeMinion(row.kid)]];
+
+  // What's wrong with a minion as its hero's: each a short line.
+  function minionWarnings(row) {
+    const { slot, kid, barred } = row, out = [];
+    if (barred) out.push(`Minions can’t have minions of their own${kid ? '' : ', so this can’t have one'}.`);
+    if (!slot) return out;
+    if (slot.role === 'Summoned' && kid && int(kid.pl) > slot.maxPl) out.push(`Its power level can’t be higher than its Summon rank (${slot.maxPl}).`);
+    else if (kid && int(kid.pl) > slot.maxPl) out.push(`Its power level is above ${row.owner.name || 'its hero'}’s (${slot.maxPl}).`);
+    if (slot.role === 'Sidekick') {
+      const own = R.totals(row.owner).total;
+      if (slot.budget >= own) out.push(`A sidekick’s points (${slot.budget}) must be less than its hero’s (${own}).`);
+    }
+    return out;
+  }
+  // The overview: a card for each advantage or effect, with its minion if one's chosen, then the minions that
+  // aren't chosen for anything.
+  function viewMinions() {
+    const rows = curRows, sidekick = S.advantages.some((a) => a.id === 'sidekick');
+    const grant = (id) => { S.advantages.push({ id, ranks: 1, detail: '', uid: uid() }); commit(); };
+    const cardOf = (row) => {
+      const { owner, slot, kid, barred } = row, mine = owner.id === S.id;
+      const t = kid ? R.totals(kid).total : 0, budget = kid ? (slot ? slot.budget : budgetOf(kid)) : slot.budget, over = t > budget;
+      const breaks = kid ? R.checkLimits(kid).list.length : 0, warns = minionWarnings(row);
+      const adv = slot && slot.adv, key = kid ? kid.id : owner.id + slot.key;
+      const open = kid ? () => openAt(kid.id, 'sheet') : null;
+      return h('article', { class: 'mn-card' + (kid ? '' : ' unbuilt') + (slot ? '' : ' loose'), 'data-minion': key },
+        h('header', { class: 'mn-top' },
+          kid ? h('button', { type: 'button', class: 'mn-art', tabindex: '-1', 'aria-hidden': 'true', onclick: open }, CORE.art(kid.art, '', kidName(kid))) : h('span', { class: 'mn-art', 'aria-hidden': 'true' }, CORE.art(null, '', '')),
+          h('div', { class: 'mn-id' },
+            kid ? h('button', { type: 'button', class: 'mn-name', onclick: open }, kidName(kid)) : h('b', { class: 'mn-name' }, slot.name || `No ${slot.role === 'Sidekick' ? 'sidekick' : 'minion'} yet`),
+            h('div', { class: 'mn-tags' }, h('span', { class: 'chip mn-role' }, slot ? slot.role : 'Not chosen'), kid ? h('span', { class: 'muted small' }, `PL ${int(kid.pl)}`) : null,
+              mine ? null : h('span', { class: 'muted small' }, `${kidName(owner)}’s`))),
+          kid || adv ? SHELL.menuBtn(SHELL.icon('more'), () => (kid ? minionMenu(row) : []).concat(adv ? [[`Remove the ${slot.role} advantage`, () => removeGrant(row), kid ? 'The minion itself is kept' : null]] : []), 'More') : null),
+        h('div', { class: 'mn-from' },
+          slot ? h('span', {}, slot.from) : h('span', {}, 'Choose it on an advantage or Summon effect to use it.'),
+          adv ? h('label', { class: 'mn-rank' }, 'Rank', stepper('mn-r:' + key, slot.rank, (v) => { adv.ranks = v; keep(owner); }, 1, null, `${slot.role} rank`)) : null,
+          slot && slot.fx ? h('button', { class: 'linkish small', onclick: () => goToSlot(row) }, 'Go to the power') : null),
+        kid ? h('div', { class: 'mn-pts' }, h('div', { class: 'meter', role: 'img', 'aria-label': `${t} of ${pts(budget)} spent` }, h('span', { class: over ? 'over' : '', style: `width:${Math.min(100, 100 * t / Math.max(1, budget))}%` })),
+          h('span', { class: over ? 'over' : '' }, `${t} / ${pts(budget)}`)) : h('div', { class: 'mn-pts muted' }, `${pts(budget)} to spend`),
+        breaks ? h('div', { class: 'mn-warn bad' }, `⚠ ${breaks} limit break${breaks > 1 ? 's' : ''}`) : null,
+        warns.map((w) => h('div', { class: 'mn-warn' }, '⚠ ' + w)),
+        h('footer', { class: 'mn-acts' },
+          kid ? h('button', { class: 'btn small primary', onclick: open }, 'Open')
+            : barred ? null : h('button', { class: 'btn small primary', onclick: () => openAt(createMinion(row), 'abilities') }, 'Create'),
+          slot && adv ? h('button', { class: 'linkish small', title: 'Choose which minion it’s for', onclick: () => goToSlot(row) }, 'Go to the advantage') : null));
+    };
+    const granted = rows.filter((r) => r.slot), loose = rows.filter((r) => !r.slot);
+    return [h('section', { class: 'card mn-over' },
+      h('div', { class: 'card-head' }, h('h2', {}, 'Minions'), h('span', { class: 'row' },
+        h('button', { class: 'btn small', title: 'Take another Minion advantage (1 point per rank)', onclick: () => grant('minion') }, '+ Minion'),
+        sidekick ? null : h('button', { class: 'btn small', title: 'Take the Sidekick advantage (1 point per rank)', onclick: () => grant('sidekick') }, '+ Sidekick'))),
+      granted.length ? h('div', { class: 'mn-grid' }, granted.map(cardOf)) : h('p', { class: 'muted', style: 'margin:0' }, 'Nothing grants a minion.')),
+    loose.length ? h('section', { class: 'card mn-over' },
+      h('div', { class: 'card-head' }, h('h2', {}, 'Not chosen'), h('span', { class: 'sub' }, 'Not chosen for any advantage or effect')),
+      h('div', { class: 'mn-grid' }, loose.map(cardOf))) : null];
+  }
+  // The strip under the tabs on the Minions tab: the overview and each minion, then (with one open) its name,
+  // points and pages.
+  const MINION_PAGES = [['sheet', 'Sheet'], ['abilities', 'Abilities & Defenses'], ['skills', 'Skills'], ['advantages', 'Advantages'], ['powers', 'Powers'], ['bio', 'Biography']];
+  function minionStrip(root, rows, ctx) {
+    const open = S.id !== root.id, row = open ? rows.find((r) => r.kid === S) : null, slot = row && row.slot;
+    const chips = h('div', { class: 'mn-chips', role: 'tablist', 'aria-label': 'Minions', 'data-scroll': 'mn-chips' },
+      h('button', { type: 'button', role: 'tab', class: 'mn-chip' + (open ? '' : ' on'), 'aria-selected': open ? 'false' : 'true', 'data-k': 'mnc:all', onclick: openMinions }, 'Overview'),
+      rows.map((r) => {
+        if (!r.kid) return r.barred ? null : h('button', { type: 'button', class: 'mn-chip new', 'data-k': 'mnc:' + r.owner.id + r.slot.key, title: `Create a minion: ${r.slot.from}, ${pts(r.slot.budget)}`, onclick: () => openAt(createMinion(r), 'abilities') }, '+ ', r.slot.name || r.slot.role);
+        const k = r.kid, on = k === S;
+        return h('button', { type: 'button', role: 'tab', class: 'mn-chip' + (on ? ' on' : '') + (r.slot ? '' : ' loose'), 'aria-selected': on ? 'true' : 'false', 'data-k': 'mnc:' + k.id,
+          title: r.slot ? r.slot.from : 'Not chosen for anything', onclick: () => { if (!on) openAt(k.id, open ? ui.tab : 'sheet'); } }, CORE.art(k.art, '', ''), h('span', {}, kidName(k)));
+      }));
+    if (!open) return chips;
+    const { t } = ctx, budget = budgetOf(S), over = t.total > budget, warns = row ? minionWarnings(row) : [];
+    return [chips, h('div', { class: 'mn-head' },
+      SHELL.avatar(),
+      textIn('mn-name', S.name, (v) => { S.name = v; if (slot) { slot.rename(v); SHELL.saveOther(row.owner, true); } }, { class: 'mn-name-in', placeholder: 'Minion name', 'aria-label': 'Minion name' }),
+      h('span', { class: 'chip mn-role', title: slot ? slot.from : 'Choose it on an advantage or Summon effect to use it' }, slot ? slot.role : 'Not chosen'),
+      h('label', { class: 'mn-rank', title: 'Power level: sets the limits' }, 'PL', stepper('mn-pl', int(S.pl), (v) => S.pl = v, 1, null, 'Power level')),
+      slot ? null : h('label', { class: 'mn-rank' }, 'Budget', stepper('mn-budget', int(S.budget), (v) => S.budget = v, 0, null, 'Budget')),
+      h('span', { class: 'mn-total' + (over ? ' over' : ''), title: slot ? `Its budget comes from ${slot.from}` : null }, h('b', {}, t.total), ` / ${pts(budget)}`),
+      warns.length ? h('span', { class: 'mn-flag', title: warns.join('\n') }, '⚠') : null,
+      h('div', { class: 'mn-pages', role: 'tablist', 'aria-label': `${kidName(S)}’s pages` }, MINION_PAGES.map(([id, l]) =>
+        h('button', { type: 'button', role: 'tab', class: ui.tab === id ? 'on' : '', 'aria-selected': ui.tab === id ? 'true' : 'false', 'data-k': 'mnp:' + id, onclick: () => goTab(id) }, l))),
+      SHELL.menuBtn(SHELL.icon('more'), () => [
+        ['Print…', printDialog, 'Print this minion’s sheet'],
+        ['Copy as text', () => copyText(statText(S, false), 'Stat block')],
+        ['Earlier versions…', SHELL.showVersions, 'Restore this minion as it was earlier']].concat(minionMenu({ kid: S })), `More for ${kidName(S)}`))];
+  }
+  // The Minions tab flashes when the hero gains a minion, or something that grants one (not when a hero that has some is opened).
+  const FLASH_MS = 3200;
+  let minionKeys = { id: null, keys: [] }, flashAt = 0;
+  function noteMinions(root, rows, onTab) {
+    const keys = rows.filter((r) => r.slot && !r.barred).map((r) => r.owner.id + r.slot.key).concat(rows.filter((r) => r.kid).map((r) => r.kid.id));
+    if (minionKeys.id === root.id && !onTab && keys.some((k) => !minionKeys.keys.includes(k))) {
+      flashAt = Date.now();
+      setTimeout(() => { if (Date.now() - flashAt >= FLASH_MS) document.querySelectorAll('.app-tabs .tab.flash').forEach((x) => x.classList.remove('flash')); }, FLASH_MS + 50);
+    } else if (minionKeys.id !== root.id || onTab) flashAt = 0;
+    minionKeys = { id: root.id, keys };
+  }
+  // (with too little room for every tab, the row scrolls: bring the flashing one, or the open one, into view)
+  function showMinionTab() {
+    const tab = document.querySelector('#app .app-tabs .tab[data-tab="minions"]'), nav = tab && tab.parentElement;
+    if (tab && (tab.classList.contains('flash') || tab.classList.contains('on')) && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = nav.scrollWidth;
   }
   // The sheet's equipment, in stat-block lines, with the equipment points used and available.
   function equipmentCard(t) {
@@ -2015,7 +2219,7 @@
                   h('div', { class: 'df-tiles act' }, defTiles.slice(0, 2)),
                   h('div', { class: 'df-group res' }, h('span', {}, 'Resistances'), h('span', { class: 'muted' }, 'you roll d20 + rank')),
                   h('div', { class: 'df-tiles res' }, defTiles.slice(2))))))),
-        powersCard(t, d), equipmentCard(t), alliesCard(),
+        powersCard(t, d), equipmentCard(t),
         advCard,
         misc.length ? card('Movement & other', null, h('p', { style: 'margin:0' }, misc.join(' • '))) : null,
         brewCard(d)));
@@ -2630,12 +2834,10 @@
       const row = h('tr', { class: (open ? 'sel open' : '') + (iss.length ? ' has-issue' : ''), 'data-adv': i, tabindex: '-1', 'data-k': 'advm:' + a.id, 'aria-expanded': open ? 'true' : 'false',
         onclick: (e) => { if (e.target.closest('input, select, button, datalist')) return; select(a.id, 'mine'); },
         onkeydown: (e) => { if (e.target !== e.currentTarget) return; if (move(e, mineIds, i, 'mine')) return; if (e.key === 'Delete') { e.preventDefault(); S.advantages.splice(i, 1); commit(); } } },
-        h('td', {}, h('b', {}, def.name), g ? h('div', { class: 'delta small' }, '→ ' + g) : null, iss.length ? inlineIssues(iss.filter((w) => !/exceeds its maximum/.test(w.text))) : null,
-          (a.id === 'minion' || a.id === 'sidekick') ? (() => { const sl = allySlots(S).find((x) => x.key === 'adv:' + a.uid), k = sl && SHELL.alliesOf(S).find((x) => x.ally === sl.key);
-            return sl ? h('button', { class: 'linkish small ally-link', onclick: (e) => { e.stopPropagation(); k ? SHELL.openById(k.id) : buildAlly(sl); } }, k ? `Open ${k.name || 'the ' + sl.role.toLowerCase()} →` : `Build the ${sl.role.toLowerCase()} (${sl.budget} points) →`) : null; })() : null),
+        h('td', {}, h('b', {}, def.name), g ? h('div', { class: 'delta small' }, '→ ' + g) : null, iss.length ? inlineIssues(iss.filter((w) => !/exceeds its maximum/.test(w.text))) : null),
         h('td', { class: 'n' }, def.ranked ? stepper('adv-r-' + i, ranks, (v) => a.ranks = v, 1, null, def.name + ' ranks') : h('span', { class: 'faint' }, '—'),
           max && ranks > max ? h('div', { class: 'over small' }, `max ${max}`) : null),
-        h('td', {}, def.detail ? [textIn('adv-d-' + i, a.detail, (v) => a.detail = v, { placeholder: def.detail, list: suggest ? 'adv-s-' + i : null, class: 'cell-in' }),
+        h('td', {}, a.id === 'minion' || a.id === 'sidekick' ? minionSelect('adv:' + a.uid) : def.detail ? [textIn('adv-d-' + i, a.detail, (v) => a.detail = v, { placeholder: def.detail, list: suggest ? 'adv-s-' + i : null, class: 'cell-in' }),
           suggest ? h('datalist', { id: 'adv-s-' + i }, suggest.map((x) => h('option', { value: x }))) : null] : null),
         h('td', { class: 'n' + (max && ranks > max ? ' over' : '') }, ranks),
         h('td', { class: 'c' }, h('button', { class: 'icon', title: 'Remove (Delete)', 'aria-label': `Remove ${def.name}`, onclick: (e) => { e.stopPropagation(); S.advantages.splice(i, 1); commit(); } }, '×')));
@@ -4156,7 +4358,8 @@
       if (u === 'defense') out.push(['Defense', sel('ef-def-' + e.uid, cfg.defense || 'Toughness', [['Toughness', 'Toughness'], ['Fortitude', 'Fortitude'], ['Will', 'Will']], (v) => cfg.defense = v)]);
       if (u === 'resist') out.push(['Resisted by', sel('ef-res-' + e.uid, cfg.resist, def.resistChoice.map((x) => [x, x]), (v) => cfg.resist = v)]);
       if (u === 'strength') out.push(['Strength', check('ef-str-' + e.uid, cfg.strength, (v) => cfg.strength = v, `Strength-based (+STR ${d.ab.STR == null ? '—' : d.ab.STR})`), 'Adds your Strength rank to the Damage rank (p.156)']);
-      if (u === 'text') out.push([def.textLabel || 'Notes', textIn('ef-t-' + e.uid, cfg.text, (v) => cfg.text = v, { class: 'cell-in' })]);
+      if (u === 'text' && e.eff === 'summon' && curRows.some((r) => r.slot && r.owner === S && r.slot.key === 'fx:' + e.uid)) out.push(['Minion', minionSelect('fx:' + e.uid)]);
+      else if (u === 'text') out.push([def.textLabel || 'Notes', textIn('ef-t-' + e.uid, cfg.text, (v) => cfg.text = v, { class: 'cell-in' })]);
       if (u === 'attackSkill' && R.needsAttackCheck(e)) out.push(['Attack skill', attackSkillSelect(e, 'ef-sk-' + e.uid)]);
       if (u === 'conditions') {
         cfg.cond = cfg.cond || ['', '', ''];
@@ -4293,6 +4496,7 @@
     const out = [];
     [['sheet', 'Sheet'], ['abilities', 'Abilities & Defenses'], ['skills', 'Skills'], ['advantages', 'Advantages'], ['powers', 'Powers'], ['bio', 'Biography']]
       .forEach(([id, l]) => out.push({ group: 'Go to', name: l, desc: 'tab', run: () => goTab(id) }));
+    if (minionRows(SHELL.rootOf(S)).length) out.push({ group: 'Go to', name: 'Minions', desc: 'tab', run: openMinions });
     out.push({ group: 'App', name: 'Copy as text', desc: 'stat block', run: () => copyText(statText(S, false), 'Stat block') },
       { group: 'App', name: 'Copy as Markdown', desc: 'stat block', run: () => copyText(statText(S, true), 'Stat block') });
     // Effects go into the power selected on the Powers tab (into its mode, if a mode or an effect in one is selected).
@@ -4373,13 +4577,13 @@
           onclick: () => apply((c) => { const t = c.track; t.bruise = 0; t.injuries = 0; t.cond = 'ok'; t.conds = []; }) }, 'Recover fully')];
     },
     title: (c) => { const n = c.name || 'Unnamed hero'; return `${n.length > 80 ? n.slice(0, 79) + '…' : n} · MMCC`; },
-    onOpen: (c) => { Object.assign(ui, { tab: 'sheet', open: {}, addOpen: false, pwSel: null }); rolls = logs[c.id] || (logs[c.id] = []); drawDice(); },
+    onOpen: (c) => { Object.assign(ui, { tab: openTab || 'sheet', open: {}, addOpen: false, pwSel: null }); rolls = logs[c.id] || (logs[c.id] = []); drawDice(); openTab = null; },
     beforeRender: () => { hideTip(); noteOpenEffect(); noteBio(); },
     printView: () => printSheet(), printFit,   // (the printed sheet: js/shell.js preparePrint)
     saveUI: () => store.set(UISTORE, JSON.stringify(ui)),
     render: renderChar,
     afterScroll: () => placePickers(),
-    afterRender: () => { if (corePopEl && !document.querySelector(".core-info")) closeCorePop(); placeDice(); placePowerTiles(); revealFocus(); slideDrop(); alignEffects(); placeRulesHead(); growOpenEffect(); revealModRule(); foldArrays(); markNewIssues(); easeBio(); BIOARRANGE.apply(arrangeHost); },
+    afterRender: () => { if (corePopEl && !document.querySelector(".core-info")) closeCorePop(); placeDice(); showMinionTab(); placePowerTiles(); revealFocus(); slideDrop(); alignEffects(); placeRulesHead(); growOpenEffect(); revealModRule(); foldArrays(); markNewIssues(); easeBio(); BIOARRANGE.apply(arrangeHost); },
     // Start-up warm-up (js/shell.js warmUp): draw every tab, and each side panel, once behind the loading screen,
     // so the first real visit to each is as quick as later ones. Puts the tab state back as it was afterwards.
     warm: async (show) => {

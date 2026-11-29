@@ -226,24 +226,34 @@ var SHELL = (function () {
   // ------------------------------------------------------------ undo / redo
   // Every change to the open character goes through save(), so the state before each change is kept on a
   // stack (per character, up to 100 steps). A burst of typing in one field counts as one step.
-  const hist = { id: null, undo: [], redo: [], key: null, t: 0 };
+  // (The stacks of a hero and its minions are kept together, so going between them loses none; opening anyone
+  // else starts afresh.)
+  const hists = {};   // character id → { root: its hero's id, undo, redo, key, t }
+  function rootOf(c) {
+    const seen = new Set([c.id]);
+    while (c.parent && !seen.has(c.parent)) { const up = loadChar(sys || homeSys(), c.parent); if (!up) break; seen.add(up.id); c = up; }
+    return c;
+  }
+  function keepHists(c) { const root = rootOf(c).id; for (const id of Object.keys(hists)) if (hists[id].root !== root) delete hists[id]; }
   const isTyping = (el) => !!el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(checkbox|radio|button|range)$/.test(el.type)));
-  function record(before) {
-    if (hist.id !== S.id) Object.assign(hist, { id: S.id, undo: [], redo: [], key: null });
+  function record(before, c) {
+    c = c || S;
+    const hist = hists[c.id] || (hists[c.id] = { root: rootOf(c).id, undo: [], redo: [], key: null, t: 0 });
     const ae = document.activeElement, key = isTyping(ae) && ae.dataset ? ae.dataset.k : null, now = Date.now();
     if (!(key && key === hist.key && now - hist.t < 1500)) { hist.undo.push(before); if (hist.undo.length > 100) hist.undo.shift(); }
     hist.redo = []; hist.key = key; hist.t = now;
   }
-  function travel(from, to) {
-    if (!S || hist.id !== S.id || !from.length) return;
+  function travel(a, b) {
+    const hist = S && hists[S.id], from = hist && hist[a], to = hist && hist[b];
+    if (!from || !from.length) return;
     to.push(snapshot(S));
     const prev = Object.assign(sys.normalize(JSON.parse(from.pop())), { id: S.id });
     S = prev; lastSaved = snapshot(S); S.updated = Date.now(); writeChar(sys, S);
     hist.key = null;
     render();
   }
-  const undo = () => travel(hist.undo, hist.redo), redo = () => travel(hist.redo, hist.undo);
-  const canUndo = () => !!S && hist.id === S.id && hist.undo.length > 0, canRedo = () => !!S && hist.id === S.id && hist.redo.length > 0;
+  const undo = () => travel('undo', 'redo'), redo = () => travel('redo', 'undo');
+  const canUndo = () => !!S && !!hists[S.id] && hists[S.id].undo.length > 0, canRedo = () => !!S && !!hists[S.id] && hists[S.id].redo.length > 0;
   addEventListener('keydown', (e) => {
     if (!S || !(e.ctrlKey || e.metaKey) || e.altKey) return;
     const k = e.key.toLowerCase();
@@ -263,13 +273,24 @@ var SHELL = (function () {
     store.set(HOME_UI, JSON.stringify(home));
   }
   const commit = () => { save(); render(); };
-  function openChar(c, s) {
-    sys = s || sys; S = c; lastSaved = snapshot(c);
+  // Save a change to a character that isn't the open one (a minion's hero, say), undoable from that character.
+  // (quiet: not something to undo, such as a name kept in step)
+  function saveOther(c, quiet) {
+    if (S && S.id === c.id) return;   // (the open one is saved by save())
+    const old = loadChar(sys, c.id), before = old && snapshot(old);
+    if (before === snapshot(c)) return;
+    if (before && !quiet) record(before, c);
+    c.updated = Date.now(); writeChar(sys, c);
+    if (Date.now() - (bakLast[c.id] || 0) > BAK_GAP) backup(sys, c, 'edited');
+  }
+  // o.replace: take the place of the character that was open in the browser's history, rather than adding to it
+  function openChar(c, s, o) {
+    sys = s || sys; S = c; lastSaved = snapshot(c); keepHists(c);
     home.sys = sys.id;
     backup(sys, c, 'opened');
     if (sys.onOpen) sys.onOpen(c);
     const hash = '#' + sys.id + '/' + c.id;
-    if (location.hash !== hash) history.pushState(null, '', hash);
+    if (location.hash !== hash) history[o && o.replace ? 'replaceState' : 'pushState'](null, '', hash);
     commit(); window.scrollTo(0, 0);
   }
   function goHome() {
@@ -332,7 +353,7 @@ var SHELL = (function () {
     if (raw.includes('/')) { const i = raw.indexOf('/'); s = byId[raw.slice(0, i)] || systems.find((x) => x.legacyHash); id = raw.slice(i + 1); }
     else if (raw) s = systems.find((x) => x.legacyHash); // links from before there were several systems (and, above, from when this one went by another name)
     S = s && id ? loadChar(s, id) : null;
-    if (S) { sys = s; home.sys = s.id; lastSaved = snapshot(S); if (sys.onOpen) sys.onOpen(S); backup(sys, S, 'opened'); }
+    if (S) { sys = s; home.sys = s.id; lastSaved = snapshot(S); keepHists(S); if (sys.onOpen) sys.onOpen(S); backup(sys, S, 'opened'); }
     else if (raw) history.replaceState(null, '', location.pathname + location.search);
   }
   addEventListener('popstate', () => { route(); render(); window.scrollTo(0, 0); });
@@ -384,7 +405,8 @@ var SHELL = (function () {
   // each pane scrolls on its own and keeps its place across re-renders (data-scroll, see render()).
   //  o = { brand, onBrand, title, tools: [...] (left), right: [...], actions: [...], band,
   //        nav: [{ id, label, count, title }], tab, onTab,
-  //        main, mainKey, inspector: { tabs: [[id, label, cls]], cur, onTab, body } | null, status: [...] }
+  //        key (what the tabs belong to, if not just the open character: switching tabs animates within it),
+  //        strip (a row between the tabs and the page), main, mainKey, inspector: { tabs: [[id, label, cls]], cur, onTab, body } | null, status: [...] }
   let navNow = null;   // the current tabs, for Ctrl+1…9
   function showInspector() {}   // the inspector is always shown now; kept for the systems' calls
   // Tab changes animate (see render): the highlight glides from the old tab to the new one, and the page slides
@@ -393,17 +415,17 @@ var SHELL = (function () {
   const reduceMotion = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   function frame(o) {
     navNow = o.nav && o.onTab ? { ids: o.nav.map((n) => n.id), go: o.onTab } : null;
-    frameNow = { key: S ? 'c:' + S.id : 'home', idx: (o.nav || []).findIndex((n) => n.id === o.tab), insp: o.inspector ? o.inspector.cur : null };
+    frameNow = { key: o.key || (S ? 'c:' + S.id : 'home'), char: S ? S.id : null, idx: (o.nav || []).findIndex((n) => n.id === o.tab), insp: o.inspector ? o.inspector.cur : null };
     const tabs = (o.nav || []).map((n, i) => {
       const on = n.id === o.tab;
-      return h('button', { class: 'tab' + (on ? ' on' : ''), role: 'tab', 'aria-selected': on ? 'true' : 'false', title: n.title || (i < 9 ? `Ctrl+${i + 1}` : null), onclick: () => o.onTab(n.id) },
+      return h('button', { class: 'tab' + (on ? ' on' : '') + (n.cls ? ' ' + n.cls : ''), style: n.style || null, 'data-tab': n.id, role: 'tab', 'aria-selected': on ? 'true' : 'false', title: n.title || (i < 9 ? `Ctrl+${i + 1}` : null), onclick: () => o.onTab(n.id) },
         n.color ? h('i', { class: 'tab-swatch', style: Array.isArray(n.color) ? `background:linear-gradient(90deg, var(${n.color[0]}) 50%, var(${n.color[1]}) 50%)` : `background:var(${n.color})`, 'aria-hidden': 'true' }) : null, n.label, n.count != null ? h('span', { class: 'count' }, n.count) : null);
     });
     const ins = o.inspector ? h('aside', { class: 'app-insp', 'aria-label': 'Inspector' },
       o.inspector.tabs && o.inspector.tabs.length > 1 ? h('div', { class: 'insp-tabs', role: 'tablist' }, o.inspector.tabs.map(([id, label, cls]) =>
         h('button', { role: 'tab', class: (id === o.inspector.cur ? 'on' : '') + (cls ? ' ' + cls : ''), 'aria-selected': id === o.inspector.cur ? 'true' : 'false', onclick: () => o.inspector.onTab(id) }, label))) : null,
       h('div', { class: 'insp-body', 'data-scroll': 'insp:' + (o.inspector.cur || '') }, o.inspector.body)) : null;
-    return h('div', { class: 'app' + (ins ? '' : ' no-insp') + (o.band ? ' has-band' : '') },
+    return h('div', { class: 'app' + (ins ? '' : ' no-insp') + (o.band ? ' has-band' : '') + (o.strip ? ' has-strip' : '') },
       // Three parts: what you're looking at (and its main numbers) on the left, the logo in the middle, and
       // settings and commands on the right. The right runs from the general to the specific, in groups: find,
       // undo and redo, this screen's settings (o.right: a character's rules), then commands (o.actions).
@@ -423,6 +445,7 @@ var SHELL = (function () {
           o.right ? h('span', { class: 'tb-set' }, o.right) : null,
           o.actions ? h('span', { class: 'tb-acts' }, o.actions) : null)),
       tabs.length ? h('nav', { class: 'app-tabs', role: 'tablist', 'aria-label': 'Sections' }, h('span', { class: 'tab-ink', 'aria-hidden': 'true' }), tabs) : null,
+      o.strip ? h('div', { class: 'app-strip' }, o.strip) : null,
       h('div', { class: 'app-body' },
         h('main', { class: 'app-main', 'data-scroll': 'main:' + (o.mainKey || o.tab || '') }, o.main),
         ins),
@@ -442,7 +465,7 @@ var SHELL = (function () {
   const SHORTCUTS = [
     ['Anywhere', [['Ctrl K', 'Search: add a power, effect or advantage, go to a tab, run a command'], ['?', 'This list of shortcuts'],
       ['Esc', 'Close a menu, dialog or search'], ['Ctrl +  Ctrl −', 'Larger or smaller text (everything scales)'], ['Ctrl 0', 'Text back to 100%'], ['0–9', 'With the pointer over a number box, type to fill it (no click needed)']]],
-    ['Editing a character', [['Ctrl 1 … 6', 'Go to a tab: Sheet, Abilities & Defenses, Skills, Advantages, Powers, Biography'],
+    ['Editing a character', [['Ctrl 1 … 7', 'Go to a tab: Sheet, Abilities & Defenses, Skills, Advantages, Powers, Biography, Minions (if there are any)'],
       ['Ctrl Z', 'Undo'], ['Ctrl Shift Z  or  Ctrl Y', 'Redo']]],
     ['Powers tab outline', [['↑ ↓', 'Move through powers, arrays and effects'], ['← →', 'Fold or unfold a power'], ['Home  End', 'First or last item'], ['F2', 'Rename the selected item']]],
     ['Character list', [['← → ↑ ↓', 'Move between characters'], ['Enter  or double-click', 'Open the character'], ['Delete', 'Delete the selected characters'],
@@ -528,6 +551,7 @@ var SHELL = (function () {
     undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
     redo: '<path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>',
     back: '<path d="M15 5l-7 7 7 7"/>',
+    go: '<path d="M5 12h13"/><path d="M12.5 6.5L18 12l-5.5 5.5"/>',
     download: '<path d="M12 4v11"/><path d="M7 10.5l5 5 5-5"/><path d="M5 20h14"/>',
     book: '<path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3"/>',
     caret: '<path d="M7 10l5 5 5-5"/>',
@@ -619,10 +643,10 @@ var SHELL = (function () {
   // A toolbar button that opens a menu of less-used commands.
   const menuBtn = (label, items, title) => h('button', { class: 'tb-btn tb-more', title: title || 'More', 'aria-haspopup': 'menu', onclick: (e) => {
     if (!artMenuBox.hidden) { closeArtMenu(); return; } openMenu(e.currentTarget, typeof items === 'function' ? items() : items); } }, label);
-  // The open character's portrait for its toolbar: click for the menu, or drop an image on it.
-  function avatar() {
+  // The open character's portrait (or another's) for its toolbar: click for the menu, or drop an image on it.
+  function avatar(who) {
     if (!S || !sys) return null;
-    const s = sys, c = S, nm = s.charName(c);
+    const s = sys, c = who || S, nm = s.charName(c);
     return artDrop(h('button', { class: 'tb-avatar', title: c.art ? 'Change or remove the picture (or drop an image here)' : 'Add a picture (or drop an image here)', 'aria-label': 'Character picture',
       onclick: (e) => openArtMenu(e.currentTarget, s, c) }, CORE.art(c.art, '', nm || s.unnamed)), s, c);
   }
@@ -631,16 +655,26 @@ var SHELL = (function () {
   // The character list's search and sort: by name (and anything else the system adds, s.searchText), ordered by
   // last edit, name, or one of the system's own orders (s.sorts: [{ id, label, key(c), desc }]).
   // ------------------------------------------------------------ allies: characters that belong to another
-  // A minion, sidekick or summoned creature is a character of its own with `parent` (its hero's id) and `ally`
-  // (which of the hero's advantages or effects grants it, s.allySlots). It's left off the character list (its
-  // hero's card counts it) and opened from its hero; if its hero is deleted it becomes an ordinary character.
-  const alliesOf = (s, c) => listChars(s).filter((x) => x.parent === c.id);
+  // A minion, sidekick or summoned creature is a character of its own with `parent` (its hero's id);
+  // which of the hero's advantages or effects it's for is kept on those. It's left off the character list (its hero's card
+  // counts it) and opened from its hero; if its hero is deleted it becomes an ordinary character.
+  // (This is asked for on every redraw, so only characters whose saved text names c as their parent are read.)
+  function alliesOf(s, c) {
+    const mark = `"parent":${JSON.stringify(c.id)}`, raw = (id) => (disk.on ? (disk.chars[id] || {}).raw : store.get(s.keys.char + id)) || '';
+    return (rosterIds(s) || []).filter((id) => id !== c.id && raw(id).includes(mark)).map((id) => loadChar(s, id)).filter((x) => x && x.parent === c.id);
+  }
+  // A new ally. Returns its id.
   function newAlly(parent, fields) {
     const s = sys || homeSys();
-    const c = Object.assign(s.blank(), fields, { parent: parent.id });
-    openChar(addChar(s, c), s);
+    return addChar(s, Object.assign(s.blank(), fields, { parent: parent.id })).id;
   }
-  function openById(id) { const s = sys || homeSys(), c = loadChar(s, id); if (c) openChar(c, s); }
+  function openById(id, o) { const s = sys || homeSys(), c = loadChar(s, id); if (c) openChar(c, s, o); }
+  // (leave() closes its pages first, so there's nothing open left to save it again; gone() tidies up after it)
+  async function deleteAlly(c, leave, gone) {
+    const s = sys || homeSys();
+    if (!await CORE.ask(`${s.charName(c) || 'This unnamed minion'} will be deleted. For 30 days, you can bring it back from Recently deleted (the character list’s ⋯ menu).`, { title: 'Delete this minion?', ok: 'Delete', danger: true })) return;
+    leave(); deleteChar(s, c); gone(); commit();
+  }
   function shownChars(s) {
     const ids = new Set((listChars(s)).map((c) => c.id));
     const all = listChars(s).filter((c) => !(c.parent && ids.has(c.parent))), q = (home.q || '').trim().toLowerCase();
@@ -699,7 +733,7 @@ var SHELL = (function () {
       // (a character that can't be summed up still gets a card, so the rest of the list keeps working)
       let info; try { info = s.card(c); } catch (e) { console.error('Could not draw the card for', c.id, e); info = { meta: ['Can’t show this character'], status: h('span', { class: 'status small bad' }, '⚠ damaged file') }; }
       const nAllies = alliesOf(s, c).length;
-      if (nAllies) info = Object.assign({}, info, { meta: [].concat(info.meta || [], ` · +${nAllies} all${nAllies === 1 ? 'y' : 'ies'}`) });
+      if (nAllies) info = Object.assign({}, info, { meta: [].concat(info.meta || [], ` · +${nAllies} minion${nAllies === 1 ? '' : 's'}`) });
       const nm = s.charName(c), on = picked(c), cur = c.id === home.sel;
       // with nothing selected, the first card is the one Tab reaches
       return artDrop(h('article', { class: 'char-card' + (on ? ' sel' : '') + (multi && on ? ' multi' : ''), tabindex: cur || (!home.sel && i === 0) ? '0' : '-1', 'data-char': c.id, 'data-k': 'char-' + c.id, 'aria-selected': on ? 'true' : 'false',
@@ -1017,7 +1051,7 @@ var SHELL = (function () {
   // A gauge that just changed starts at its old width (or empty, if it's new) and eases to the new one. Only
   // within the same screen: opening a character draws its gauges as they are.
   function animateGauges(before, gaugeW) {
-    if (!before || !frameNow || before.key !== frameNow.key || reduceMotion()) return;
+    if (!before || !frameNow || before.key !== frameNow.key || before.char !== frameNow.char || reduceMotion()) return;
     for (const el of document.querySelectorAll('#app [data-anim]')) {
       const to = el.style.width, from = gaugeW[el.dataset.anim] != null ? gaugeW[el.dataset.anim] : '0%';
       if (from === to) continue;
@@ -1244,6 +1278,6 @@ var SHELL = (function () {
     reloadApp(ctrlR && e.shiftKey);
   }, true);
 
-  return { markHidden: () => markHidden(), keepRoom, register, preparePrint, start, commit, save, render, backgroundRender, goHome, alliesOf: (c) => alliesOf(sys || homeSys(), c), newAlly, openById, loadChar: (id) => loadChar(sys || homeSys(), id), showShortcuts, showVersions, showTextSize, newChar, openChar, importFile, exportChar, switchTab, frame, tbBtn, menuBtn, icon, showInspector, openPalette, avatar,
+  return { markHidden: () => markHidden(), keepRoom, register, preparePrint, start, commit, save, render, backgroundRender, goHome, saveOther, rootOf, deleteAlly, alliesOf: (c) => alliesOf(sys || homeSys(), c), newAlly, openById, loadChar: (id) => loadChar(sys || homeSys(), id), showShortcuts, showVersions, showTextSize, newChar, openChar, importFile, exportChar, switchTab, frame, tbBtn, menuBtn, icon, showInspector, openPalette, avatar,
     get current() { return S; }, get system() { return sys; } };
 })();

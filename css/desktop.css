@@ -2130,18 +2130,72 @@ aside.tr { display: grid; grid-template-rows: auto minmax(0, 1fr); }
 /* (room for the whole dialog, so only the archetype list scrolls) */
 .ask.wide:has(.nc) .ask-body { max-height: min(86vh, 48rem); }
 
-/* ------------------------------------------------ allies (Sheet card; an ally's budget in its header) */
-.ally-rows { display: grid; gap: 0.375rem; }
-.ally-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 0.75rem; padding: 0.375rem 0; border-top: 1px solid var(--line); }
-.ally-row:first-child { border-top: 0; }
-.ally-t { display: grid; gap: 0.125rem; min-width: 0; }
-.ally-t small { color: var(--muted); font-size: 0.75rem; }
-.ally-pts { font: 600 0.875rem/1 var(--display); font-variant-numeric: tabular-nums; }
-.ally-pts.over { color: var(--accent); }
-.ally-link { display: block; margin-top: 0.25rem; }
-.tb-ally { gap: 0.375rem; }
-.tb-ally b { font: 600 0.84375rem/1 var(--display); color: var(--mast-ink); }
-.tb-ally small { color: var(--mast-muted); font-size: 0.71875rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 14rem; }
+/* ------------------------------------------------ the Minions tab (js/mm/app.js minionRows, viewMinions, minionStrip) */
+/* the tab flashes when the hero gains a minion (--flash-from keeps its place when the page is redrawn) */
+.app-tabs .tab.flash { color: #14213d; background: var(--brand); animation: tab-flash .8s ease-in-out var(--flash-from, 0ms) 4 both; }
+.app-tabs .tab.flash .count { opacity: 1; }
+@keyframes tab-flash { 0%, 100% { color: var(--mast-muted); background: rgba(255, 255, 255, .06); box-shadow: none; } 45%, 60% { color: #14213d; background: var(--brand); box-shadow: 0 0 0.75rem color-mix(in srgb, var(--brand) 70%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .app-tabs .tab.flash { animation: none; } }
+/* the strip under the tabs */
+.app.has-strip { grid-template-rows: auto auto auto minmax(0, 1fr) var(--sb-h); }
+.app.has-strip > .app-strip { grid-row: 3; } .app.has-strip > .app-body { grid-row: 4; } .app.has-strip > .app-sb { grid-row: 5; }
+.app-strip { min-width: 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.mn-chips { display: flex; gap: 0.375rem; padding: 0.5rem 0.875rem; overflow-x: auto; scrollbar-width: thin; }
+.mn-chip { flex: none; display: inline-flex; align-items: center; gap: 0.375rem; max-width: 16rem; height: 1.875rem; padding: 0 0.625rem; font: inherit; font-size: 0.8125rem; font-weight: 600; cursor: pointer;
+  color: var(--muted); background: var(--paper); border: 1px solid var(--line); border-radius: 0.375rem; }
+.mn-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mn-chip:hover { color: var(--ink); border-color: var(--line-strong); }
+.mn-chip.on { color: var(--ink); border-color: var(--seg-mn); background: color-mix(in srgb, var(--seg-mn) 14%, var(--paper)); }
+.mn-chip.new { border-style: dashed; font-weight: 500; }
+.mn-chip.loose:not(.on) { border-style: dotted; }
+.mn-chip .art { width: 1.25rem; height: 1.25rem; margin-left: -0.25rem; border-radius: 0.25rem; overflow: hidden; object-fit: cover; flex: none; }
+.mn-chip .art-none, .mn-art .art-none { color: var(--faint); background: var(--paper-2); }
+.mn-chip:focus-visible, .mn-pages button:focus-visible, .mn-name:focus-visible { outline: 2px solid var(--info); outline-offset: 1px; }
+.mn-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem 0.75rem; padding: 0.4375rem 0.875rem; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--seg-mn) 6%, var(--bg)); }
+.app.has-band .mn-head .tb-avatar { width: 2.25rem; height: 2.25rem; border-radius: 0.375rem; border-width: 1px; border-color: var(--line-strong); box-shadow: none; }
+.mn-name-in { flex: 0 1 13rem; min-width: 7rem; font: 600 1.125rem/1.2 var(--display); color: var(--ink); background: transparent; border: 1px solid transparent; border-radius: 0.3125rem; padding: 0.1875rem 0.375rem; }
+.mn-name-in:hover { border-color: var(--line); } .mn-name-in:focus { outline: none; border-color: var(--info); background: var(--paper); }
+.chip.mn-role { color: var(--seg-mn); border-color: color-mix(in srgb, var(--seg-mn) 45%, var(--line)); font-weight: 600; white-space: nowrap; }
+.mn-rank { display: inline-flex; align-items: center; gap: 0.375rem; font-size: 0.75rem; color: var(--muted); }
+.mn-total { font-size: 0.8125rem; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mn-total b { font: 600 1rem/1 var(--display); color: var(--ink); } .mn-total.over, .mn-total.over b { color: var(--accent); }
+.mn-flag { color: var(--warn); cursor: help; }
+.mn-pages { display: flex; flex-wrap: wrap; gap: 0.125rem; margin-left: auto; padding: 0.125rem; border: 1px solid var(--line); border-radius: 0.4375rem; background: var(--paper); }
+.mn-pages button { font: inherit; font-size: 0.78125rem; font-weight: 600; padding: 0.25rem 0.625rem; border: 0; border-radius: 0.3125rem; color: var(--muted); background: none; cursor: pointer; white-space: nowrap; }
+.mn-pages button:hover { color: var(--ink); } .mn-pages button.on { color: #fff; background: color-mix(in srgb, var(--seg-mn) 75%, #000); }
+/* (the ⋯ button, made for the dark header, on the page) */
+.mn-head .tb-more, .mn-card .tb-more { display: inline-grid; place-items: center; width: 1.75rem; height: 1.75rem; padding: 0; border-radius: 0.375rem; color: var(--muted); background: transparent; border: 1px solid var(--line); }
+.mn-head .tb-more:hover, .mn-card .tb-more:hover { color: var(--ink); background: var(--paper-2); }
+/* the overview */
+.mn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: 0.75rem; }
+.mn-card { display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; padding: 0.75rem; border: 1px solid var(--line); border-left: 3px solid var(--seg-mn); border-radius: 0.5rem; background: var(--paper-2); }
+.mn-card.unbuilt { border-style: dashed; border-left-style: solid; background: transparent; } .mn-card.loose { border-left-color: var(--warn); }
+.mn-top { display: flex; align-items: flex-start; gap: 0.625rem; }
+.mn-art { flex: none; width: 3rem; height: 3rem; padding: 0; border: 1px solid var(--line); border-radius: 0.375rem; overflow: hidden; background: none; }
+button.mn-art { cursor: pointer; } .mn-art .art { display: block; width: 100%; height: 100%; object-fit: cover; }
+.mn-id { flex: 1 1 auto; min-width: 0; display: grid; gap: 0.25rem; justify-items: start; }
+.mn-name { max-width: 100%; padding: 0; border: 0; background: none; text-align: left; overflow-wrap: anywhere; font: 600 1.0625rem/1.2 var(--display); color: var(--ink); }
+button.mn-name { cursor: pointer; } button.mn-name:hover { color: var(--info); } .mn-card.unbuilt .mn-name { color: var(--muted); }
+.mn-tags, .mn-from { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; }
+.mn-from { justify-content: space-between; min-height: 1.75rem; font-size: 0.8125rem; color: var(--muted); }
+.mn-pts { display: grid; gap: 0.25rem; font-size: 0.78125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.mn-pts .meter span { background: var(--seg-mn); } .mn-pts .meter .over { background: var(--accent); } .mn-pts > .over { color: var(--accent); }
+/* (on an advantage or a Summon effect: which minion it's for) */
+.mn-choose { display: flex; align-items: stretch; gap: 0.25rem; min-width: 0; max-width: 18rem; }
+.mn-choose .mn-sel { flex: 1 1 5rem; width: 5rem; min-width: 0; text-overflow: ellipsis; } .mn-choose .mn-sel.none { border-color: var(--warn); }
+td > .mn-choose { min-width: 6.875rem; max-width: none; }   /* (as wide as the fields in the rows around it: .cell-in) */
+/* the button beside it that opens the minion: the same height as the list, in the Minions tab's colour */
+.mn-go { flex: none; display: inline-grid; place-items: center; width: 1.75rem; padding: 0; cursor: pointer; border-radius: 0.375rem;
+  color: var(--seg-mn); background: color-mix(in srgb, var(--seg-mn) 12%, transparent); border: 1px solid color-mix(in srgb, var(--seg-mn) 45%, var(--line));
+  transition: color .15s, background-color .15s, border-color .15s; }
+.mn-go .tb-ico { width: 0.875rem; height: 0.875rem; transition: transform .15s; }
+.mn-go:hover { color: var(--paper); background: var(--seg-mn); border-color: var(--seg-mn); } .mn-go:hover .tb-ico { transform: translateX(1px); }
+.mn-go:focus-visible { outline: 2px solid var(--info); outline-offset: 1px; }
+@media (prefers-reduced-motion: reduce) { .mn-go, .mn-go .tb-ico { transition: none; } }
+.mn-warn { font-size: 0.78125rem; color: var(--warn); } .mn-warn.bad { color: var(--accent); }
+.mn-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; margin-top: auto; }
+.sb-minion { font-weight: 600; color: var(--seg-mn); }
+@media print { .app-strip { display: none !important; } }
 
 /* an effect tile's editor column is narrow: its drop-downs fill it, and a checkbox stays at the top of a label
    that wraps */

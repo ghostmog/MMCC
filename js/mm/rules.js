@@ -744,7 +744,8 @@ var MMRULES = (function () {
       const A = { tab: 'advantages', adv: ai };
       const d = ADV[a.id]; if (!d) { add(`Unknown advantage "${a.id}".`, A); continue; }
       const key = a.id + '|' + (d.multi ? (a.detail || '').toLowerCase() : '');
-      if (seen[key]) add(`${d.name}${d.multi && a.detail ? ` (${a.detail})` : ''} is taken more than once${d.ranked ? ' — add ranks instead' : ''}.`, A);
+      // (each Minion is its own follower, chosen on the advantage, so any number is fine)
+      if (seen[key] && a.id !== 'minion') add(`${d.name}${d.multi && a.detail ? ` (${a.detail})` : ''} is taken more than once${d.ranked ? ' — add ranks instead' : ''}.`, A);
       seen[key] = true;
       if (d.ranked) {
         const max = d.max === 'halfPL' ? Math.floor(pl / 2) : d.max;
@@ -887,7 +888,7 @@ var MMRULES = (function () {
         out.push({ label: 'Size', value: `size rank ${sz}, about ${measure('distance', sz)} tall · –${steps} STR, –${Math.floor(steps / 2)} speed, +${Math.floor(R / 2)} Dodge & Parry, +${R} Stealth, –${Math.floor(R / 2)} Intimidation`, short: `${measure('distance', sz)} tall` });
         break;
       }
-      case 'summon': out.push({ label: 'Minion', value: `${R * 15} character points, up to PL ${R}`, short: `${R * 15}-point minion` }); break;
+      case 'summon': out.push({ label: 'Minion budget', value: `${R * 15} character points, up to PL ${R}`, short: `${R * 15}-point minion` }); break;
       case 'variable': out.push({ label: 'Pool', value: `${R * 5} character points to assign` , short: `${R * 5} points` }); break;
       case 'communication': { const c = ['', 'within 100 feet', 'within 1 mile', 'statewide (or a small country)', 'anywhere on Earth', 'effectively anywhere']; out.push({ label: 'Range', value: c[Math.max(1, Math.min(5, R))], short: c[Math.max(1, Math.min(5, R))].split(' (')[0] }); break; }
     }

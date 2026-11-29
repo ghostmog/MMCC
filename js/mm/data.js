@@ -89,7 +89,7 @@ var MMDATA = (function () {
     { id: 'great-endurance', name: 'Great Endurance', type: 'General', page: 136, desc: '+5 on checks involving endurance (fatigue, breath, hunger, heat/cold, suffocation).' },
     { id: 'instant-up', name: 'Instant Up', type: 'General', page: 138, desc: 'Stand from prone as a free action.' },
     { id: 'interpose', name: 'Interpose', type: 'General', page: 138, desc: 'Take an attack meant for an ally within your movement range.' },
-    { id: 'minion', name: 'Minion', type: 'General', ranked: true, multi: true, detail: 'Minion', page: 139, desc: 'Gain a follower or minion with (15 × rank) character points.' },
+    { id: 'minion', name: 'Minion', type: 'General', ranked: true, multi: true, page: 139, desc: 'Gain a follower or minion with (15 × rank) character points.' },
     { id: 'second-chance', name: 'Second Chance', type: 'General', multi: true, detail: 'Hazard', suggest: ['Falling', 'Being tripped', 'Traps', 'Mind control', 'Technology checks'], page: 139, desc: 'Re-roll a failed check against a specific hazard once.' },
     { id: 'sidekick', name: 'Sidekick', type: 'General', ranked: true, page: 140, desc: 'Gain a sidekick with (5 × rank) character points.' },
     { id: 'teamwork', name: 'Teamwork', type: 'General', page: 140, desc: '+5 bonus to support team checks, aid, and team attacks.' },
