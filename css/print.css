@@ -1,0 +1,208 @@
+/* The printed character sheet (js/mm/app.js printSheet, built just before printing by js/shell.js preparePrint).
+   Made for a table: black on white, sizes in millimetres and points, big numbers where you look things up mid-
+   fight, and boxes to mark in pencil. Nothing is cut off: no box has a fixed height, long names wrap, and rows,
+   effects and powers are kept whole across page and column breaks wherever they fit. */
+#print-root { display: none; }
+@page { size: auto; margin: 9mm 9mm 10mm; }
+@media print {
+  html.has-print, html.has-print body { background: #fff !important; height: auto !important; overflow: visible !important; }
+  html.has-print body > :not(#print-root) { display: none !important; }
+  html.has-print #print-root { display: block !important; }
+}
+/* (a preview on screen at the printed width, for checking the layout: add the class to <html>) */
+html.pr-preview body > :not(#print-root) { display: none !important; }
+html.pr-preview #print-root { display: block; width: 192mm; margin: 0 auto; padding: 4mm 0; background: #fff; }
+
+.pr { --ink: #111; --muted: #555; --faint: #888; --line: #c8c8c8; --line-strong: #8a8a8a; --paper: #fff; --paper-2: #f2f2f2;
+  font: 8.6pt/1.32 system-ui, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: #fff; font-kerning: normal; text-rendering: optimizeLegibility; font-variant-numeric: lining-nums;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact; overflow-wrap: anywhere; }
+.pr * { box-sizing: border-box; }
+.pr h1, .pr h2, .pr h3 { margin: 0; }
+.pr small { font-size: 0.86em; color: var(--muted); }
+.pr { --lbl: 650 6.3pt/1.25 system-ui, "Segoe UI", Roboto, sans-serif; }
+.pr-k { font: var(--lbl); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.pr-none { color: var(--faint); margin: 0; }
+
+/* --- sections */
+.pr-sec { margin: 0 0 3.2mm; }
+.pr-h { font-kerning: normal; display: flex; align-items: baseline; gap: 2mm; margin: 0 0 1.4mm; padding-bottom: 0.6mm; border-bottom: 0.5mm solid #222;
+  font: 600 10.5pt/1.15 var(--display, sans-serif); letter-spacing: .05em; text-transform: uppercase; break-after: avoid; }
+.pr-sub { margin-left: auto; font: 400 7pt/1.2 system-ui, sans-serif; letter-spacing: 0; text-transform: none; color: var(--muted); text-align: right; }
+
+/* --- header */
+.pr-head { display: flex; align-items: center; gap: 3.5mm; margin: 0 0 3mm; padding-bottom: 2.5mm; border-bottom: 0.9mm solid #111; }
+.pr-art { width: 21mm; height: 21mm; object-fit: cover; border-radius: 1.6mm; border: 0.3mm solid var(--line-strong); flex: none; }
+.pr-id { flex: 1; min-width: 0; }
+.pr-id h1 { font: 700 21pt/1.05 var(--display, sans-serif); letter-spacing: .02em; text-transform: uppercase; }
+.pr-who { margin-top: 0.8mm; color: var(--muted); font-size: 9pt; }
+.pr-pl { flex: none; display: grid; justify-items: center; min-width: 17mm; padding: 1.2mm 2mm; border: 0.35mm solid #333; border-radius: 1.6mm; }
+.pr-pl b { font: 700 17pt/1 var(--display, sans-serif); }
+.pr-pl b small { font: 400 9pt/1 system-ui, sans-serif; }
+
+/* --- abilities, defenses, core */
+.pr-top { display: grid; grid-template-columns: 1.15fr 1.15fr 0.7fr; gap: 3.5mm; margin-bottom: 3.2mm; break-inside: avoid; }
+.pr-block h3 { font: 600 8.5pt/1.1 var(--display, sans-serif); letter-spacing: .06em; text-transform: uppercase; margin-bottom: 1.2mm; }
+.pr-abil { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.2mm; }
+.pr-stat { display: grid; justify-items: center; padding: 1mm 0.5mm 0.8mm; border: 0.3mm solid var(--line-strong); border-radius: 1.4mm; text-align: center; min-width: 0; }
+.pr-stat b { font: 700 15pt/1.05 var(--display, sans-serif); }
+.pr-stat small { font-size: 6.2pt; line-height: 1.1; }
+.pr-stat.absent b { color: var(--faint); }
+.pr-stat.wide { margin-bottom: 1.6mm; }
+.pr-defs { display: grid; gap: 0.9mm; }
+.pr-def { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2mm; padding: 0.8mm 2mm; border: 0.3mm solid var(--line-strong); border-radius: 1.4mm; }
+.pr-dn { font-weight: 650; display: grid; line-height: 1.2; }
+.pr-dn small { font-weight: 400; font-size: 6.8pt; }
+.pr-def b { font: 700 13pt/1 var(--display, sans-serif); text-align: right; min-width: 6mm; }
+.pr-vp { display: grid; gap: 1.2mm; padding: 1.2mm 1.6mm 1.6mm; border: 0.3mm solid var(--line-strong); border-radius: 1.4mm; }
+.pr-vp-boxes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.4mm; justify-items: center; }
+.pr-vp-boxes i { width: 5mm; height: 5mm; border: 0.35mm solid #333; border-radius: 50%; }
+.pr-vp-boxes i.on { background: #333; }
+
+/* --- tables */
+.pr-table { width: 100%; border-collapse: collapse; }
+.pr-table th { font: var(--lbl); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); text-align: left; padding: 0 1.2mm 0.8mm; border-bottom: 0.3mm solid var(--line-strong); }
+.pr-table td { padding: 0.9mm 1.2mm; border-bottom: 0.2mm solid var(--line); vertical-align: baseline; }
+.pr-table tr { break-inside: avoid; }
+.pr-table thead { display: table-header-group; }
+.pr-num, .pr-table th.pr-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pr-atk td:nth-child(6) { text-align: left; white-space: normal; }
+/* (the short columns stay on one line; the name, what they resist and the notes take the wrapping) */
+.pr-atk td:nth-child(2), .pr-atk td:nth-child(3), .pr-atk td:nth-child(4), .pr-atk td:nth-child(5) { white-space: nowrap; overflow-wrap: normal; }
+.pr-atk td.pr-an { min-width: 26mm; }
+.pr-atk td.pr-num:nth-child(3) { font-weight: 750; font-size: 9.6pt; }
+.pr-an b { display: block; }
+.pr-an small { display: block; }
+.pr-notes { font-size: 7.4pt; color: #333; }
+.pr-sktable td { padding: 0.55mm 1.2mm; }
+.pr-sktable tr.tr td:first-child { font-weight: 650; }
+.pr-sktable tr.no td { color: var(--faint); }
+.pr-sktable td.pr-num:last-child { font-weight: 700; }
+.pr-sktable td.pr-why { font-weight: 400 !important; font-size: 6.6pt; font-style: italic; }
+.pr-ab { color: var(--muted); font-size: 7pt; }
+
+/* --- the two columns under the attacks */
+.pr-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 5mm; align-items: start; }
+.pr-stack > .pr-sec:last-child { margin-bottom: 0; }
+
+/* --- marks to make in pencil */
+.pr-trk { display: grid; gap: 1.4mm; margin-bottom: 1.8mm; }
+.pr-trk-row { display: flex; align-items: center; gap: 2mm; flex-wrap: wrap; }
+.pr-trk-row.wrap { gap: 1mm 2.5mm; }
+.pr-boxes { display: inline-flex; gap: 1.2mm; }
+.pr-box { display: grid; place-items: end center; width: 6mm; height: 6.5mm; border: 0.35mm solid #333; border-radius: 0.8mm; }
+.pr-box small { font-size: 5.6pt; line-height: 1; margin-bottom: -2.6mm; color: var(--muted); }
+.pr-trk-row:has(.pr-boxes) { margin-bottom: 2mm; }
+.pr-write { flex: 1; min-width: 25mm; height: 5mm; border-bottom: 0.3mm solid #333; }
+.pr-conds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.8mm 2mm; }
+.pr-tick { display: inline-flex; align-items: center; gap: 1.2mm; font-size: 7.8pt; }
+.pr-tick i { flex: none; width: 3mm; height: 3mm; border: 0.3mm solid #333; border-radius: 0.5mm; }
+.pr-tick.on i { background: #333; }
+.pr-lines { display: grid; }
+.pr-lines i { display: block; height: 6.5mm; border-bottom: 0.25mm solid var(--line-strong); }
+
+/* --- lists */
+.pr-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.6mm; }
+.pr-list li { break-inside: avoid; padding-left: 2.5mm; text-indent: -2.5mm; }
+.pr-list li::before { content: "• "; color: var(--faint); }
+.pr-pg { color: var(--faint); }
+.pr-misc p { margin: 0; }
+
+/* --- powers and equipment: two columns of power blocks, each kept whole where it fits */
+.pr-pows { break-before: page; }
+#print-root.pr-measuring { display: block !important; position: absolute; left: -10000px; top: 0; width: 192mm; visibility: hidden; }
+.pr-pows + .pr-pows { break-before: auto; }
+.pr-flow { column-count: 2; column-gap: 5mm; }
+/* (packed into two columns by js/mm/app.js printFit: each block in whichever column was shorter) */
+.pr-flow.packed { column-count: auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 5mm; align-items: start; }
+.pr-col { min-width: 0; }
+.pr-pow { break-inside: avoid; -webkit-box-decoration-break: clone; box-decoration-break: clone; display: block; margin: 0 0 3mm; border: 0.35mm solid #555; border-radius: 1.6mm; overflow: hidden; }
+.pr-pow-h { display: flex; align-items: baseline; gap: 2mm; flex-wrap: wrap; padding: 1.2mm 2mm; background: #ececec; border-bottom: 0.3mm solid #999; break-after: avoid; }
+.pr-pow-h > b { font: 600 11pt/1.15 var(--display, sans-serif); letter-spacing: .03em; text-transform: uppercase; }
+.pr-tags { font-size: 7pt; color: var(--muted); }
+.pr-pts { margin-left: auto; font-weight: 700; white-space: nowrap; }
+.pr-fx { --tc: #666; break-inside: avoid; padding: 1.3mm 2mm 1.5mm 2.2mm; border-left: 1mm solid var(--tc); border-top: 0.2mm solid var(--line); }
+.pr-pow-h + .pr-fx { border-top: 0; }
+.pr-fx.type-Attack { --tc: #c0392b; } .pr-fx.type-Control { --tc: #7d3c98; } .pr-fx.type-Defense { --tc: #2456b3; }
+.pr-fx.type-Movement { --tc: #2e7d32; } .pr-fx.type-Sensory { --tc: #b9770e; } .pr-fx.type-General { --tc: #666; }
+.pr-fx-t { display: flex; align-items: baseline; gap: 1.5mm; }
+.pr-fx-t > b { font-size: 9.6pt; }
+.pr-kw { font-size: 7.2pt; color: var(--muted); margin: 0.3mm 0 0.6mm; }
+.pr .uses { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; font-size: 8pt; align-items: start; }
+.pr .use { display: grid; grid-template-columns: 17mm minmax(0, 1fr); gap: 0 2mm; padding: 0.5mm 0; border-top: 0.2mm dotted var(--line); font-size: 8pt; }
+.pr .use:first-child { border-top: 0; }
+.pr .use-k { font: var(--lbl); line-height: 1.75; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); font-family: system-ui, "Segoe UI", Roboto, sans-serif; }
+.pr .use-v { min-width: 0; }
+.pr .roll-btn { all: unset; font-weight: 750; font-size: 9pt; }
+.pr .roll-btn::after, .pr .d20, .pr .d20.mark { display: none !important; }
+.pr .dc { display: inline-block; margin-left: 1mm; padding: 0 1mm; border: 0.25mm solid var(--line-strong); border-radius: 0.8mm; font-weight: 700; background: none; }
+.pr .muted { color: var(--muted); }
+.pr .small { font-size: 7.2pt; }
+.pr .degrees { display: inline-flex; flex-wrap: wrap; gap: 0.3mm 2mm; }
+.pr .deg { display: inline-flex; align-items: center; gap: 0.8mm; font-weight: 500; }
+.pr .deg i { font-style: normal; font-size: 6pt; font-weight: 700; width: 3mm; height: 3mm; border-radius: 50%; display: inline-grid; place-items: center; border: 0.25mm solid #555; background: none; color: #333; }
+.pr .popt-list { display: inline; }
+.pr .popt { font-size: inherit; background: none; border: 0; padding: 0; }
+.pr .popt::after { content: ", "; }
+.pr .popt:last-child::after { content: ""; }
+.pr .mchips { display: flex; flex-wrap: wrap; gap: 0.6mm 1mm; margin-top: 0.8mm; padding: 0; }
+.pr .mchip { font-size: 7pt; line-height: 1.25; padding: 0 1mm; border: 0.25mm solid var(--line-strong); border-radius: 0.8mm; background: none; color: #222; }
+.pr .mchip.flaw { border-style: dashed; }
+.pr .mchip .faint { color: var(--muted); }
+.pr .ut { font-style: italic; }
+.pr-arr { border-top: 0.3mm solid #999; }
+.pr-pow-h + .pr-arr { border-top: 0; }
+.pr-arr-h { padding: 0.9mm 2mm; font-size: 7.4pt; color: var(--muted); background: #f6f6f6; break-after: avoid; }
+.pr-arr-h b { color: var(--ink); text-transform: uppercase; letter-spacing: .05em; font-size: 7pt; }
+.pr-mode { break-inside: avoid; }
+.pr-mode-h { padding: 0.9mm 2mm 0.3mm; font: var(--lbl); font-size: 6.8pt; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); break-after: avoid; }
+.pr-mode-h::before { content: "Mode: "; }
+.pr-mode .pr-fx { margin-left: 3mm; }
+
+/* --- biography and notes */
+.pr-bio .pr-flow { column-count: 2; column-gap: 5mm; }
+.pr-dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.6mm 3mm; margin: 0 0 2.5mm; break-inside: avoid; }
+.pr-dl dt { font: var(--lbl); line-height: 1.6; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.pr-dl dd { margin: 0; }
+.pr-para { margin: 0 0 2.5mm; }
+.pr-para h3 { font: 600 8.5pt/1.2 var(--display, sans-serif); letter-spacing: .05em; text-transform: uppercase; margin-bottom: 0.6mm; break-after: avoid; }
+.pr-para p { margin: 0 0 1.2mm; orphans: 2; widows: 2; }
+.pr-notes-sec { break-inside: avoid; }
+.pr-pow.big { break-inside: auto; }
+/* (powers start on a page of their own when the first page fits on one: js/shell.js marks a long one .pr-long) */
+.pr.pr-long .pr-pows { break-before: auto; }
+/* (and the two columns under the attacks flow on to the next page side by side instead of as two fixed halves) */
+.pr.pr-long .pr-cols { display: block; column-count: 2; column-gap: 5mm; }
+.pr.pr-long .pr-cols > .pr-sec, .pr.pr-long .pr-stack > .pr-sec { break-inside: avoid; }
+.pr.pr-long .pr-stack { display: contents; }
+
+/* --- rules reference: three narrow columns of the book's text */
+.pr-rules { break-before: page; }
+.pr-rflow { column-count: 3; column-gap: 4.5mm; font-size: 7.1pt; line-height: 1.3; }
+.pr-rule { margin: 0 0 2.6mm; }
+.pr-rule h3 { font: 700 8.2pt/1.2 system-ui, sans-serif; margin-bottom: 0.6mm; break-after: avoid; }
+.pr-rule .rr { display: block; }
+.pr-rule .rr-p { margin: 0 0 1mm; orphans: 2; widows: 2; }
+.pr-rule .rr-h { font: 700 7.2pt/1.2 system-ui, sans-serif; margin: 1.2mm 0 0.4mm; break-after: avoid; }
+.pr-rule .rr-list { margin: 0 0 1mm; padding-left: 3mm; }
+.pr-rule .rr-table { width: 100%; border-collapse: collapse; margin: 0.6mm 0 1.2mm; font-size: 6.6pt; break-inside: avoid; }
+.pr-rule .rr-table th, .pr-rule .rr-table td { border-bottom: 0.2mm solid var(--line); padding: 0.3mm 0.6mm; text-align: left; vertical-align: top; }
+.pr-rule .rr-check { border: 0.25mm solid var(--line-strong); border-radius: 0.8mm; margin: 0.6mm 0 1.2mm; break-inside: avoid; }
+.pr-rule .rr-check-t { padding: 0.6mm 1mm; background: #f2f2f2; display: grid; text-align: center; }
+.pr-rule .rr-degs { display: grid; }
+.pr-rule .rr-deg { display: grid; padding: 0.5mm 1mm; border-top: 0.2mm solid var(--line); }
+.pr-rule .rr-ref { margin: 1mm 0; padding: 0.8mm 1.4mm; border-left: 0.6mm solid var(--line-strong); }
+.pr-rule .rr-ref-t { font-size: 6.8pt; color: var(--muted); margin-bottom: 0.4mm; }
+.pr-rule .rr-ref-k { text-transform: uppercase; letter-spacing: .05em; margin-right: 1mm; }
+.pr-rule .chip, .pr-rule .rr-tags { font-size: 6.6pt; }
+.pr-rule .rr-tags { display: flex; gap: 1mm; margin-bottom: 0.6mm; }
+.pr-rule .page { display: none; }
+
+/* --- the Print… dialog's options */
+.pr-opts { display: grid; gap: 0.625rem; }
+.pr-opt { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.625rem; align-items: start; cursor: pointer; }
+.pr-opt input { margin-top: 0.1875rem; }
+.pr-opt span { display: grid; gap: 0.125rem; }
+.pr-opt small { color: var(--muted); font-size: 0.78125rem; line-height: 1.35; }
+.pr-nowrap { white-space: nowrap; }
+.pr-rule .rr-table th { white-space: nowrap; overflow-wrap: normal; }
+.pr-bonus { font-size: 6pt; color: var(--muted); }

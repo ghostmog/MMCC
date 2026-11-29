@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- Only the app's own files, and (in the desktop app) its own local connection: nothing is loaded from or sent
+     anywhere else, and no script runs that isn't one of the app's files. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self'; connect-src 'self' ws://127.0.0.1:* ws://localhost:*; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MMCC</title>
+<!-- the styles, and what must run before the page is drawn (js/boot.js lists them) -->
+<script src="js/boot.js"></script>
+</head>
+<body>
+<!-- The loading screen: covers the app while it gets everything ready at start-up (js/shell.js warmUp). -->
+<div id="boot" aria-hidden="true"><div class="boot-in"><b class="boot-brand">MMCC</b><span class="boot-spin"></span></div></div>
+<div id="app"></div>
+<!-- the app itself -->
+<script src="js/boot.js" data-part="app"></script>
+</body>
+</html>

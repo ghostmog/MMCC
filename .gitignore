@@ -1,0 +1,24 @@
+# Personal files: kept on your own computer, never published
+characters/
+homebrew/
+systems/
+.tmp/
+
+# The development launcher's log (dev.sh)
+dev.log
+dev.log.1
+
+# The desktop app's runtime (Neutralino binary) — not needed for the web version
+MMCC
+MMCC.exe
+MMCC-*
+*.neu
+bin/
+
+.DS_Store
+
+# Local tool settings
+.claude/
+
+# Scratch material (bug videos, samples, notes): never published
+delete later/

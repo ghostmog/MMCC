@@ -1,0 +1,50 @@
+{
+  "applicationId": "local.mmcc",
+  "version": "1.0.0",
+  "defaultMode": "window",
+  "documentRoot": "/",
+  "url": "/index.html",
+  "enableServer": true,
+  "enableNativeAPI": true,
+  "dataLocation": "app",
+  "storageLocation": "app",
+  "tokenSecurity": "one-time",
+  "logging": {
+    "enabled": false,
+    "writeToLogFile": false
+  },
+  "nativeAllowList": [
+    "app.exit",
+    "filesystem.createDirectory",
+    "filesystem.getStats",
+    "filesystem.move",
+    "filesystem.readDirectory",
+    "filesystem.readFile",
+    "filesystem.remove",
+    "filesystem.writeFile",
+    "os.showOpenDialog",
+    "os.showSaveDialog",
+    "os.execCommand"
+  ],
+  "cli": {
+    "binaryName": "MMCC"
+  },
+  "modes": {
+    "window": {
+      "title": "MMCC (development)",
+      "width": 1320,
+      "height": 900,
+      "minWidth": 1100,
+      "minHeight": 700,
+      "center": true,
+      "resizable": true,
+      "useSavedState": true,
+      "exitProcessOnClose": false,
+      "enableInspector": true,
+      "openInspectorOnStartup": false
+    }
+  },
+  "globalVariables": {
+    "DEV": true
+  }
+}
