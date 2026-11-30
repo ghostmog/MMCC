@@ -497,11 +497,11 @@ var MMBENCH = (function () {
   // ------------------------------------------------------------ the layer
   const el = (cls, tag, props) => h(tag || 'div', Object.assign({ class: cls }, props || {}));
   const list = el('b-list'), board = el('b-board', 'div', { tabindex: '-1' }), pane = el('b-pane'), bar = el('b-bar', 'header'), screen = el('b-screen', 'section', { 'aria-label': 'Power' });
-  const views = el('b-views'), acts = el('b-acts'), grip = el('b-grip', 'button', { type: 'button' }), tray = el('b-tray', 'section', { 'aria-label': 'Settings' }), fade = el('b-fade', 'div', { 'aria-hidden': 'true' });
+  const views = el('b-views'), acts = el('b-acts'), grip = el('b-grip', 'button', { type: 'button' }), tray = el('b-tray', 'section', { 'aria-label': 'Settings' }), edgeEl = (cls) => el(`edge ${cls}`, 'div', { 'aria-hidden': 'true' }), fade = edgeEl('bottom b-fade'), above = edgeEl('top'), below = edgeEl('bottom');
   const stage = el('b-stage'), tools = el('b-tools', 'nav', { 'aria-label': 'This character' }), note = el('b-toast', 'div', { role: 'status' }), root = h('div', { id: 'bench', class: 'bn no-print' });
   // (What scrolls has a box inside it, with its background. The desktop app's webview draws text too heavily on a
   // layer that's see-through where the text is, and a scrolling box's own background isn't on the layer that scrolls.)
-  board.append(pane); screen.append(bar, board); tray.append(grip, views, acts); stage.append(tray, fade); root.append(screen, stage, note, tools);
+  board.append(pane); screen.append(bar, board, above, below); tray.append(grip, views, acts); stage.append(tray, fade); root.append(screen, stage, note, tools);
   const app = () => document.getElementById('app'), side = () => !SHELL.phone();   // (side: the panel's beside the board)
   let shown = false;   // whether it's in use at all
 
@@ -577,9 +577,17 @@ var MMBENCH = (function () {
     tr = { at: from, anim, held: null, to };
     anim.onfinish = () => { if (tr.anim === anim) update(board, settle); };
   }
-  // The panel's end fades out while there's more to scroll to.
-  function edge() { const b = scroller(); fade.classList.toggle('on', u.open !== 'shut' && !!b && b.scrollHeight - b.clientHeight - b.scrollTop > 12); }
-  views.addEventListener('scroll', edge, { capture: true, passive: true });
+  // There's a gradient wherever there's more to scroll to (as in the rest of the app: js/edges.js).
+  function edge() {
+    const b = scroller(), more = (x) => x.scrollHeight - x.clientHeight - x.scrollTop > 12;
+    fade.classList.toggle('on', u.open !== 'shut' && !!b && more(b));
+    if (b) b.previousElementSibling.classList.toggle('on', b.scrollTop > 12);
+    above.classList.toggle('on', board.scrollTop > 12); below.classList.toggle('on', more(board));
+  }
+  for (const x of [views, board]) x.addEventListener('scroll', edge, { capture: true, passive: true });
+  // (what's in them can change size a little at a time)
+  const grown = new ResizeObserver(edge);
+  grown.observe(pane);
   new ResizeObserver(() => { if (shown && !tr.anim && !tr.held) slide(true); }).observe(stage);
 
   // Its handle: drag it to any size, or tap it to switch between half and full.
@@ -621,12 +629,14 @@ var MMBENCH = (function () {
   let last = null;   // what it's showing (see panel)
   const tops = {};   // how far down each view was, for coming back to it
   function show(v) {
-    const body = `<div class="b-head${v.deep ? ' sub' : ''}">${v.deep ? ib('back', 'back', 'Back') : ''}<div><b>${esc(v.title)}</b>${v.sub ? `<small>${esc(v.sub)}</small>` : ''}</div></div><div class="b-body"><div class="b-pane">${v.body}</div></div>`;
+    const body = `<div class="b-head${v.deep ? ' sub' : ''}">${v.deep ? ib('back', 'back', 'Back') : ''}<div><b>${esc(v.title)}</b>${v.sub ? `<small>${esc(v.sub)}</small>` : ''}</div></div><div class="edge top" aria-hidden="true"></div><div class="b-body"><div class="b-pane">${v.body}</div></div>`;
     const cur = views.querySelector(':scope > .b-view:not([data-out])');
     if (cur && last && last.key === v.key) { update(cur, () => morph(cur, body)); last = v; return; }
     const next = el('b-view');
     if (cur) tops[last.key] = cur.lastElementChild.scrollTop;
     morph(next, body);
+    next.children[1]._own = true;   // (edge() turns it on and off)
+    grown.observe(next.lastElementChild.firstElementChild);
     for (const x of views.querySelectorAll(':scope > [data-out]')) x.remove();
     views.append(next);
     const same = cur && last.base === v.base, way = same ? Math.sign(v.deep - last.deep) : 0;

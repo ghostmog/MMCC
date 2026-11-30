@@ -67,7 +67,7 @@
     // Before anything that animates: animations follow their curves in the desktop app.
     'js/ease-fix.js',
     // Development only: trying an animation curve on everything. (It builds on the one above.)
-    'js/dev-curve.js', 'js/smooth-scroll.js', 'js/core.js', 'js/tips.js', 'js/motion.js',
+    'js/dev-curve.js', 'js/smooth-scroll.js', 'js/core.js', 'js/tips.js', 'js/motion.js', 'js/edges.js',
     // Light / dark: set before the page is drawn, so it never flashes the wrong colours.
     'js/theme.js',
     // Development only: other screen sizes. Here so it can go to that page before the app starts.

@@ -1182,53 +1182,8 @@ var SHELL = (function () {
       return;
     }
   }
-  // A scrolling box with more of its contents out of sight above or below shows it at that edge: the edge fades
-  // (css .more-above / .more-below), a shadow falls across it, and a small arrow tab sits on it (one overlay per
-  // edge, laid over the page, css .edge-cue). E.g. a tile pushed partly out of view to keep a control in place.
-  // Checked after every redraw and whenever anything scrolls.
-  const cues = new Map();   // a scrolling box's data-scroll key → { top, bottom } overlay elements (kept across redraws)
-  const NO_TOP = '.sk-table-wrap, .xfer-scroll, .cat-scroll';   // (headers stick to their top: no cue there)
-  const NO_BOTTOM = '.cat-scroll';   // (the powers catalog: a long list that plainly goes on, so no arrow at its foot)
-  function cueFor(b) {
-    let c = cues.get(b.dataset.scroll);
-    if (!c) {
-      const mk = (side) => { const el = document.createElement('div'); el.className = 'edge-cue ' + side; el.setAttribute('aria-hidden', 'true'); el.innerHTML = '<span class="edge-cue-tab"><svg viewBox="0 0 12 8" width="12" height="8"><path d="' + (side === 'top' ? 'M2 6l4-4 4 4' : 'M2 2l4 4 4-4') + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>'; document.body.append(el); return el; };
-      c = { top: mk('top'), bottom: mk('bottom') }; cues.set(b.dataset.scroll, c);
-    }
-    return c;
-  }
-  function placeCues(b, above, below) {
-    if (!above && !below && !cues.has(b.dataset.scroll)) return;
-    const c = cueFor(b), r = b.getBoundingClientRect(), on = r.height > 40 && r.width > 40;
-    const put = (el, show, y) => {
-      el.classList.toggle('on', on && show);
-      if (on && show) { el.style.left = r.left + 'px'; el.style.width = r.width + 'px'; el.style.top = y + 'px'; }
-    };
-    put(c.top, above && !b.matches(NO_TOP), r.top);
-    // (in a narrow window that scrolls as a whole, a box can reach down behind the status bar: not over its buttons)
-    const bar = compact() && document.querySelector('#app .app-sb'), end = bar ? Math.min(r.bottom, bar.getBoundingClientRect().top) : r.bottom;
-    put(c.bottom, below && !b.matches(NO_BOTTOM), end - c.bottom.offsetHeight);
-  }
-  function markHidden(el) {
-    const all = !(el && el.nodeType === 1 && el.dataset && el.dataset.scroll != null);
-    const boxes = all ? [...document.querySelectorAll('#app [data-scroll]')] : [el];
-    if (all) { const live = new Set(boxes.map((b) => b.dataset.scroll)); for (const [k, c] of cues) if (!live.has(k)) { c.top.remove(); c.bottom.remove(); cues.delete(k); } }
-    for (const b of boxes) {
-      const above = b.scrollTop > 1 || !!b.dataset.shift, below = b.scrollHeight - b.clientHeight - b.scrollTop > 1;
-      // (a box a redraw just made takes its edges' state at once, so they don't fade in again on every change)
-      if (!b._cued) { b._cued = true; b.style.transition = 'none'; b.classList.toggle('more-above', above); b.classList.toggle('more-below', below); void b.offsetHeight; b.style.transition = ''; }
-      // (as an edge stops fading it eases back, so the mask stays on a moment longer: .cue-out)
-      if ((b.classList.contains('more-above') && !above) || (b.classList.contains('more-below') && !below)) {
-        b.classList.add('cue-out'); clearTimeout(b._cueT); b._cueT = setTimeout(() => b.classList.remove('cue-out'), CORE.settle(320));
-      }
-      b.classList.toggle('more-above', above);
-      b.classList.toggle('more-below', below);
-      placeCues(b, above, below);
-    }
-  }
-  // (a box scrolling updates itself; the page or anything else scrolling moves them all)
-  document.addEventListener('scroll', (e) => { markHidden(e.target); if (!(e.target.dataset && e.target.dataset.scroll != null)) markHidden(); }, true);
-  addEventListener('resize', () => markHidden());
+  // (js/edges.js: what shows there's more to scroll to)
+  const markHidden = () => EDGES.mark();
   // The space keepPlace adds stays only while the pointer is on the box you're working in (like tabs in a browser
   // that keep their size while you close them, until you move away); once it leaves, the space eases shut.
   let spaceHeld = null;   // { k: the control's key } while some box has space added (marked data-held, its own padding saved)

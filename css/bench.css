@@ -4,9 +4,9 @@
 
 /* ---- what both parts share */
 .bn, .b-list { --strong: var(--line-strong); --bad: var(--accent); --bad-soft: var(--accent-soft); --on-info: #fff; --on-gold: #14213d; --del: #c8102e; --on-del: #fff;
-  --fade: #00122e; --fade-mid: 11%; --fade-end: 45%; --b-ease: cubic-bezier(.22, 1, .36, 1);
+  --b-ease: cubic-bezier(.22, 1, .36, 1);
   color: var(--ink); font: 400 0.9375rem/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-:root[data-theme="dark"] :is(.bn, .b-list) { --on-info: #10131a; --fade: #3f64ad; --fade-mid: 6%; --fade-end: 36%; }
+:root[data-theme="dark"] :is(.bn, .b-list) { --on-info: #10131a; }
 .bn *, .b-list * { box-sizing: border-box; }
 :is(.bn, .b-list) :is(button, input, select) { font: inherit; color: inherit; }
 :is(.bn, .b-list) button { cursor: pointer; -webkit-tap-highlight-color: transparent; } :is(.bn, .b-list) button:disabled { cursor: default; }
@@ -43,7 +43,7 @@
 .b-sw:is(.open, .moving) > .b-del { visibility: visible; transition: none; } .b-sw.open > .b-blk { transform: translateX(calc(-1 * var(--w))); } .b-sw.moving > .b-blk { transition: none; }
 
 /* ---- the layer. It starts where the app's status bar is, and covers it; the rest only takes taps where there's something. */
-body.benching { --b-bar: 3.5rem; } body.benching .app { --sb-h: 3.5rem; } body.benching .edge-cue { opacity: 0; }
+body.benching { --b-bar: 3.5rem; } body.benching .app { --sb-h: 3.5rem; }
 #bench { position: fixed; z-index: 120; inset: 0; overflow: hidden; pointer-events: none; visibility: hidden; transition: visibility 0s .45s; --b-top: 0px; }
 #bench.on { visibility: visible; transition: none; } #bench.in { --b-top: calc(3.5rem + env(safe-area-inset-top, 0px)); }
 .b-tools { position: absolute; inset: auto 0 0; z-index: 3; display: flex; padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); background: var(--mast); color: var(--mast-muted) !important; pointer-events: auto; transform: translateY(100%); transition: transform .36s var(--b-ease); }
@@ -89,12 +89,14 @@ body.benching { --b-bar: 3.5rem; } body.benching .app { --sb-h: 3.5rem; } body.b
 .b-body { position: relative; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .b-body > .b-pane { gap: 0.75rem; padding: 0.75rem max(1rem, env(safe-area-inset-right, 0px)) 1.5rem max(1rem, env(safe-area-inset-left, 0px)); background: var(--paper); }
 .b-body :is(.b-part, .b-hint, .b-ck, .b-f, .b-props, .b-fold, .b-ga, .b-gs) { background: var(--paper); }
-.b-fade { position: absolute; z-index: 3; inset: auto 0 0; height: 30px; background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--fade) var(--fade-mid), transparent) 35%, color-mix(in srgb, var(--fade) var(--fade-end), transparent)); opacity: 0; transition: opacity .2s; } .b-fade.on { opacity: 1; }
+/* (the gradients, css/desktop.css .edge: the panel's, at its end and, in each view, under its heading; and the board's) */
+.b-fade { position: absolute; z-index: 3; inset: auto 0 0; }
+.b-view > .edge, .b-screen > .edge { position: relative; z-index: 1; grid-area: 2 / 1; align-self: start; } .b-screen > .edge.bottom { align-self: end; } .b-view > .b-body, .b-screen > .b-board { grid-area: 2 / 1; }
 @media (min-width: 48rem) {
   .b-tray { inset: 0 0 0 auto; width: min(26rem, 52%); height: auto; grid-template-rows: 0 minmax(0, 1fr); border-radius: 0; box-shadow: -2px 0 14px rgb(10 14 24 / .28); } .b-grip { display: none; }
   .b-views { grid-row: 2; } .b-acts { top: 0.0625rem; } .b-head { padding-right: 3.75rem; min-height: 3rem; }
   .b-fade { left: auto; width: min(26rem, 52%); }
-  .b-board { margin-right: min(26rem, 52%); } #bench:not(.in) .b-tray { border-radius: 1rem 0 0 0; }
+  .b-board, .b-screen > .edge { margin-right: min(26rem, 52%); } #bench:not(.in) .b-tray { border-radius: 1rem 0 0 0; }
 }
 
 /* ---- what's in the panel */

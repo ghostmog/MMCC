@@ -109,8 +109,7 @@
   .head-moving > :is(.app-tabs, .app-strip, .app-body) { z-index: 21; }
   .head-moving > .app-body { background: var(--bg); }
   .head-moving > .app-sb { z-index: 22; }
-  .head-moving .app-body [data-scroll] { --fb: 0; }
-  body:has(.head-moving) .edge-cue { opacity: 0; }
+  body:has(.head-moving) > .edge.top { opacity: 0; }
 
   /* ---------------------------------------------- tabs: each just its symbol (js/mm/app.js TAB_ICONS), all sharing
      the row so every one is always in view; then the open one's name, which stays put over the page */
