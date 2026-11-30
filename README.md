@@ -2,8 +2,6 @@
 
 A character builder for that one superhero tabletop roleplaying game, using Open Game Content. 
 
-**Screen sizes:** MMCC is gonna look bad on things that aren't a desktop display. A rework to make it better on phones and such is planned.
-
 ## Using it
 
 Either download the repo and run the index.html, or use the web version here: https://ghostmog.github.io/MMCC/
