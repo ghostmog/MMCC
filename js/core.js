@@ -34,6 +34,9 @@ var CORE = (function () {
     return el;
   }
 
+  // How long to wait for something that takes this long to move. (Only ever longer while a curve is being tried on
+  // everything, in development: js/dev-curve.js.)
+  const settle = (ms) => { const t = typeof DEVCURVE !== 'undefined' && DEVCURVE.test; return t && t.ms ? Math.max(ms, t.ms + 60) : ms; };
   const noFocus = (e) => { if (e.button === 0) e.preventDefault(); };
   // A number box's up/down arrows, done by the app: the browser's own are hidden and the app draws its own in their
   // place (css/desktop.css, number boxes). The page redraws after every change, so the next click lands on a new
@@ -300,6 +303,6 @@ var CORE = (function () {
     } finally { URL.revokeObjectURL(src); }
   }
 
-  return { int, sign, cap, uid, store, h, widgets, noFocus, searchScore, ago, download, focusSmooth, art, imageToDataURL, cropImage, ask, tell, refreshSpin };
+  return { int, sign, cap, uid, store, h, widgets, noFocus, settle, searchScore, ago, download, focusSmooth, art, imageToDataURL, cropImage, ask, tell, refreshSpin };
 })();
 if (typeof module !== 'undefined') module.exports = CORE;

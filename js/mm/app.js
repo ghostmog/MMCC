@@ -198,10 +198,7 @@
   try { Object.assign(ui, JSON.parse(store.get(UISTORE) || '{}')); } catch (e) {}
   // (folds and open rules saved before they were kept for each hero separately can't be told apart: dropped)
   for (const k of ['sheetFold', 'sheetRules']) if (ui[k]) ui[k] = Object.fromEntries(Object.entries(ui[k]).filter(([id]) => id.includes('/')));
-  // (once: a curve saved before 'Snap' became the default gives way to it; the length you set is kept)
-  if ((ui.fxCurveV || 0) < 2) delete ui.fxCurve;
-  if ((ui.fxCurveV || 0) < 3) delete ui.fxMs;   // (and once more, a length set before the open and close were smoothed)
-  ui.fxCurveV = 3;
+  for (const k of ['fxCurve', 'fxMs', 'fxCurveV']) delete ui[k];   // (the reveal's curve and length could once be changed)
   const save = () => SHELL.save();
   const commit = () => SHELL.commit();
   const goHome = () => SHELL.goHome();
@@ -341,10 +338,11 @@
     if (t.hq) p.hq = JSON.parse(JSON.stringify(t.hq));
     return R.migratePower(p);
   }
+  const newGear = (kind) => (kind === 'vehicle' ? { uid: uid(), name: 'Vehicle', equip: true, vehicle: { size: 'L', str: 4, tough: 7, def: 0, features: [] }, effects: [newEffect('speed', { rank: 5 })] }
+    : { uid: uid(), name: 'Headquarters', equip: true, hq: { size: 'Small', tough: 6, features: [] }, effects: [] });
   function addEquipment(kind, id) {
     let p;
-    if (kind === 'vehicle') p = { uid: uid(), name: 'Vehicle', equip: true, vehicle: { size: 'L', str: 4, tough: 7, def: 0, features: [] }, effects: [newEffect('speed', { rank: 5 })] };
-    else if (kind === 'hq') p = { uid: uid(), name: 'Headquarters', equip: true, hq: { size: 'Small', tough: 6, features: [] }, effects: [] };
+    if (kind === 'vehicle' || kind === 'hq') p = newGear(kind);
     else { const t = D.EQUIPMENT.find((x) => x.id === id); if (!t) return; p = equipFromCatalog(t); }
     R.migratePower(p);
     S.powers.push(p); ui.pwSel = null; selectNode('power', p.uid); flashNode('power', p.uid);
@@ -369,6 +367,9 @@
   // the lists can jump straight to it.
   const issuesFor = (pred) => curWarn.filter(pred);
   function goToIssue(w) {
+    SHELL.hideInspector();
+    if (w.power) MMBENCH.ask();
+    if (w.adv != null) ui.advPane = 'mine';
     if (w.tab) ui.tab = w.tab;
     if (w.effect) ui.pwNode = { type: 'effect', id: w.effect }; else if (w.mode) ui.pwNode = { type: 'mode', id: w.mode }; else if (w.power) ui.pwNode = { type: 'power', id: w.power };
     if (w.power) ui.addOpen = false;
@@ -401,9 +402,12 @@
     if (inMinion && (S.rules !== H.rules || S.rulesName !== H.rulesName)) { for (const k of ['rules', 'rulesName']) if (H[k] === undefined) delete S[k]; else S[k] = H[k]; }
     const put = (set) => (v) => { set(v); if (inMinion) SHELL.saveOther(H); };
     const asHero = (fn) => () => { if (inMinion) openAt(H.id, 'sheet'); fn(); };
-    if (ui.tab === 'minions' && (inMinion || !rows.length)) ui.tab = 'sheet';
+    if (ui.tab === 'minions' && (inMinion || !rows.length)) ui.tab = kidPage();
+    const narrow = SHELL.compact(), mode = modeNow();
+    ui.mode = mode; if (mode === 'edit' && ui.tab !== 'minions') ui.editTab = ui.tab;
     noteMinions(H, rows, inMinion || ui.tab === 'minions');
     R.setRules(H);
+    const hSheet = narrow && mode === 'sheet' ? sheetTabs(H, R.derive(H)) : null;
     const ht = R.totals(H), hBudget = budgetOf(H), hLeft = hBudget - ht.total, hScale = Math.max(hBudget, ht.total, 1);
     R.setRules(S);
     const ctx = { t: R.totals(S), d: R.derive(S), lim: R.checkLimits(S), warn: R.validate(S) };
@@ -411,25 +415,29 @@
     const views = { sheet: viewSheet, abilities: viewAbilities, skills: viewSkills, advantages: viewAdvantages, powers: viewPowers, bio: viewBio, minions: viewMinions };
     if (!views[ui.tab]) ui.tab = 'sheet';
     const view = views[ui.tab](ctx);
+    benchCtx = ctx;
     const { t, lim, warn } = ctx, budget = budgetOf(S), left = budget - t.total, bad = lim.list.length;
     const nIss = bad + warn.length;
     if (ui.insTab !== 'issues') ui.insTab = 'limits';
+    // Power level and points: under the name, or in a narrow window, in the panel its button opens.
+    const points = h('div', { class: 'tb-hero-row' },
+      tbSpin(SHELL.compact() ? 'Power level' : 'PL', 'pl', H.pl, put((v) => { H.pl = Math.max(1, v); H.budget = H.pl * 15; }), 1, 'Power level: sets the limits, and the budget to PL × 15'),
+      tbSpin('Budget', 'budget', H.budget, put((v) => H.budget = Math.max(0, v)), 0, 'Character points to spend'),
+      // (bonus points earned in play, added to the budget)
+      tbSpin('Bonus', 'bonus', H.bonus, put((v) => H.bonus = Math.max(0, v)), 0, 'Bonus character points earned in play, added to the budget'),
+      int(H.budget) === int(H.pl) * 15 ? null : h('button', { class: 'tb-note', title: `Set the budget back to PL × 15 (${pts(int(H.pl) * 15)})`, onclick: () => { put(() => H.budget = int(H.pl) * 15)(); commit(); } }, 'reset'));
     return [SHELL.frame({
       brand: 'MMCC', brandTitle: 'Back to your characters',
       // The hero: a big portrait, the name, and power level and budget under it.
       title: h('div', { class: 'tb-hero' }, SHELL.avatar(H),
         h('div', { class: 'tb-hero-txt' },
-          textIn('name', H.name, put((v) => H.name = v), { class: 'hero-name', placeholder: 'Hero name', 'aria-label': 'Hero name' }),
-          h('div', { class: 'tb-hero-row' },
-            tbSpin('PL', 'pl', H.pl, put((v) => { H.pl = Math.max(1, v); H.budget = H.pl * 15; }), 1, 'Power level: sets the limits, and the budget to PL × 15'),
-            tbSpin('Budget', 'budget', H.budget, put((v) => H.budget = Math.max(0, v)), 0, 'Character points to spend'),
-            // (bonus points earned in play, added to the budget)
-            tbSpin('Bonus', 'bonus', H.bonus, put((v) => H.bonus = Math.max(0, v)), 0, 'Bonus character points earned in play, added to the budget'),
-            int(H.budget) === int(H.pl) * 15 ? null : h('button', { class: 'tb-note', title: `Set the budget back to PL × 15 (${pts(int(H.pl) * 15)})`, onclick: () => { put(() => H.budget = int(H.pl) * 15)(); commit(); } }, 'reset')))),
+          textIn('name', H.name, put((v) => H.name = v), { class: 'hero-name' + (H.name.length > 20 ? ' long' : ''), placeholder: 'Hero name', 'aria-label': 'Hero name' }),
+          SHELL.compact() ? null : points)),
       back: goHome, backTitle: 'Back to your characters',
       right: [rulesSelect(H, put)],
       actions: [SHELL.tbBtn([SHELL.icon('download'), h('span', {}, 'Export')], () => SHELL.exportChar(H, H.name || 'hero'), 'Save this hero as a .json file', 'tb-export'),
         SHELL.menuBtn(SHELL.icon('more'), () => [
+          SHELL.compact() ? ['Export…', () => SHELL.exportChar(H, H.name || 'hero'), 'Save this hero as a .json file'] : null,
           ['Print…', asHero(() => printDialog()), 'Print the character sheet for the table (choose what to include)'],
           ['Copy as text', () => copyText(statText(H, false), 'Stat block'), 'The whole character as a plain-text stat block, to paste anywhere'],
           ['Copy as Markdown', () => copyText(statText(H, true), 'Stat block'), 'The stat block with bold labels, for Discord, forums and notes apps'],
@@ -439,10 +447,10 @@
           ['Earlier versions…', asHero(() => SHELL.showVersions()), 'Restore this character as it was earlier'],
           ['Text size…', SHELL.showTextSize, 'Make everything larger or smaller (Ctrl + / Ctrl −)'],
           ['Keyboard shortcuts', SHELL.showShortcuts, 'Every shortcut in the app (or press ?)'],
-          // (development build only: the reveal tuner, and js/mm/bio-arrange.js)
-          ...(BIOARRANGE.on ? [['Reveal animation…', openCurveTool, 'Development: shape the curve and length of the animation when an effect opens'],
-            ['Arrange Biography tiles…', () => { ui.tab = 'bio'; commit(); BIOARRANGE.start(arrangeHost); }, 'Development: move and resize the Biography tiles']] : [])], 'Print, import, new character, homebrew rules, animation')],
-      nav: [
+          // (development build only: js/mm/bio-arrange.js)
+          ...(BIOARRANGE.on ? [['Arrange Biography tiles…', () => { ui.tab = 'bio'; commit(); BIOARRANGE.start(arrangeHost); }, 'Development: move and resize the Biography tiles']] : [])], 'Print, import, new character, homebrew rules, animation')],
+      sw: narrow ? { labels: ['Sheet', 'Edit'], on: mode === 'edit', title: mode === 'edit' ? 'Edit mode: switch to the Sheet' : 'Sheet mode: switch to editing', onToggle: toggleMode } : null,
+      nav: modeNav(hSheet, [
         { id: 'sheet', label: 'Sheet', group: '', title: 'The character sheet, for play (Ctrl+1)' },
         { id: 'abilities', label: 'Abilities & Defenses', group: 'Build', count: tabCount(ht.ab + ht.def), color: '--seg-ab', title: 'Ctrl+2' },
         { id: 'skills', label: 'Skills', group: 'Build', count: skillsTabCount(ht), color: '--seg-sk', title: 'Ctrl+3' },
@@ -452,16 +460,20 @@
         // (only for a hero that has, or has had, something that grants one)
         ...(rows.length ? [{ id: 'minions', label: 'Minions', group: '', color: '--seg-mn', title: 'Minions, sidekicks and summoned creatures (Ctrl+7)',
           count: `${rows.filter((r) => r.kid).length} / ${rows.filter((r) => r.kid || !r.barred).length}`,
-          cls: Date.now() - flashAt < FLASH_MS ? 'flash' : null, style: Date.now() - flashAt < FLASH_MS ? `--flash-from:-${Date.now() - flashAt}ms` : null }] : [])],
-      key: 'c:' + H.id, tab: inMinion ? 'minions' : ui.tab, onTab: inMinion ? (id) => openAt(H.id, id) : goTab,
-      strip: inMinion || ui.tab === 'minions' ? minionStrip(H, rows, ctx) : null, mainKey: inMinion ? `mn:${S.id}:${ui.tab}` : null,
+          cls: Date.now() - flashAt < FLASH_MS ? 'flash' : null, style: Date.now() - flashAt < FLASH_MS ? `--flash-from:-${Date.now() - flashAt}ms` : null }] : [])]),
+      key: 'c:' + H.id, tab: inMinion || ui.tab === 'minions' ? 'minions' : pageNow(ctx.d), onTab: inMinion ? (id) => openAt(H.id, pageTab(id)) : goPage,
+      strip: inMinion || ui.tab === 'minions' ? minionStrip(H, rows, ctx) : null, mainKey: inMinion ? `mn:${S.id}:${pageNow(ctx.d)}` : null,
 
       // The character point gauge, under the logo in the middle of the header: spent of budget, the spend split by
       // category (each segment and the tab counts say which), and what's left.
       band: h('div', { class: 'tb-gauge', title: SEGMENTS.map(([k, l]) => `${l}: ${pts(ht[k])}`).join('\n') },
-        h('span', { class: 'band-total' + (hLeft < 0 ? ' over' : hLeft === 0 ? ' exact' : '') }, `${ht.total}`, h('small', {}, ` / ${pts(hBudget)}`)),
+        h('span', { class: 'band-total' + (hLeft < 0 ? ' over' : hLeft === 0 ? ' exact' : '') }, `${ht.total}`, h('small', {}, ` / ${hBudget}`, h('span', { class: 'band-w' }, pts(hBudget).slice(String(hBudget).length)))),
         h('div', { class: 'meter band-meter', role: 'img', 'aria-label': `Spent ${ht.total} of ${hBudget} character points` },
           SEGMENTS.map(([k, l, col]) => ht[k] > 0 ? h('span', { title: `${l} ${pts(ht[k])}`, 'data-anim': 'band:' + k, style: `width:${100 * ht[k] / hScale}%;background:var(${col})` }) : null))),
+      // (in a narrow window: what opens the header's settings, and the dice)
+      fold: { label: `PL ${int(H.pl)}`, title: 'Change power level, budget, bonus points and rules', heading: 'Power level & points', body: points },
+      pageName: narrow ? pageName(ctx.d) : null,
+      barTools: ui.tab === 'sheet' ? h('button', { class: 'sb-tool sb-dice', title: 'Dice', 'aria-label': 'Dice', 'aria-expanded': diceOpen ? 'true' : 'false', onclick: () => showDice(!diceOpen) }, d20Icon()) : null,
       main: ui.tab === 'sheet' || ui.tab === 'advantages' || ui.tab === 'powers' ? view : h('div', { class: 'stack' }, view),
       inspector: { tabs: [['limits', 'Limits'], ['issues', nIss ? `⚠ Issues (${nIss})` : 'Issues', nIss ? 'bad' : null]], cur: ui.insTab, onTab: (id) => { ui.insTab = id; commit(); },
         body: ui.insTab === 'issues' ? issuesPanel(ctx) : railLimits(ctx) },
@@ -512,7 +524,70 @@
         h('button', { type: 'button', 'aria-label': `Increase ${label}`, onmousedown: CORE.noFocus, onclick: () => step(1) }, '+')));
   }
   const TAB_ORDER = ['sheet', 'abilities', 'skills', 'advantages', 'powers', 'bio'];
-  const goTab = (id) => { if (id === ui.tab) return; SHELL.switchTab(0, () => { ui.tab = id; }); };
+  const goTab = (id) => { if (id === ui.tab) return; SHELL.switchTab(0, () => { ui.tab = id; ui.editFrom = null; }); };
+
+  // ------------------------------------------------------------ Sheet and Edit modes (narrow windows)
+  // In a narrow window, the Sheet would be one very long page, so a switch in the header goes between two modes that
+  // share the tab row. In Sheet mode the tabs are the Sheet's parts (ui.shTab; as tab ids, 'sh:' + the part's id);
+  // in Edit mode they're the building tabs. ui.tab still says which page it is, 'sheet' for any part of the Sheet,
+  // so a wider window shows the same place in its own way. The Minions tab is in both modes (ui.mode says which),
+  // and an open minion's own pages follow the mode too.
+  const modeNow = () => (ui.tab === 'sheet' ? 'sheet' : ui.tab === 'minions' ? ui.mode || 'sheet' : 'edit');
+  // Every tab's symbol in a narrow window, where they take the names' place (so every tab is always in view); the
+  // open one's name is over the page. What's in both modes has the same one in each.
+  const TAB_ICONS = { cond: 'heart', attacks: 'sword', abilities: 'shield', skills: 'cap', powers: 'bolt', equip: 'toolbox', advantages: 'star', other: 'list', bio: 'idcard', minions: 'people' };
+  const tabIcon = (id) => TAB_ICONS[id.replace('sh:', '')];
+  // Every part this character's Sheet has: { id, label, color, badge }. (d: its derived stats, under its own rules.)
+  function sheetTabs(c, d) {
+    const tr = c.track || {}, n = (tr.conds || []).length + (int(tr.bruise) ? 1 : 0) + (int(tr.injuries) ? 1 : 0);
+    return [
+      // (how many things are in effect, as they're out of sight on the other tabs)
+      { id: 'cond', label: 'Condition', badge: n ? { n, label: 'in effect' } : null },
+      { id: 'attacks', label: 'Attacks' },
+      { id: 'abilities', label: 'Abilities & Defenses', color: '--seg-ab' },
+      { id: 'skills', label: 'Skills', color: '--seg-sk' },
+      { id: 'powers', label: 'Powers', color: '--seg-pw' },
+      c.powers.some((p) => p.equip) ? { id: 'equip', label: 'Equipment' } : null,
+      { id: 'advantages', label: 'Advantages', color: '--seg-adv' },
+      sheetMisc(d).length || brewCard(d) ? { id: 'other', label: 'Other' } : null].filter(Boolean);
+  }
+  const sheetPart = (d) => (sheetTabs(S, d).some((x) => x.id === ui.shTab) ? ui.shTab : 'cond');
+  // The open page, as a tab id; going to one; and what one is as a ui.tab (setting the part of the Sheet it is).
+  const pageNow = (d) => (SHELL.compact() && ui.tab === 'sheet' ? 'sh:' + sheetPart(d) : ui.tab);
+  const pageTab = (id) => { if (!id.startsWith('sh:')) return id; ui.shTab = id.slice(3); return 'sheet'; };
+  const goPage = (id) => { if (id.startsWith('sh:')) SHELL.switchTab(0, () => { ui.tab = pageTab(id); }); else goTab(id); };
+  // The tab row: all the tabs, or in a narrow window, the mode's. hSheet: the Sheet's parts, in Sheet mode.
+  function modeNav(hSheet, all) {
+    if (!SHELL.compact()) return all;
+    const tabs = hSheet ? hSheet.map((x) => Object.assign({}, x, { id: 'sh:' + x.id })).concat(all.filter((n) => n.id === 'minions')) : all.filter((n) => n.id !== 'sheet');
+    return tabs.map((n) => Object.assign({}, n, { icon: tabIcon(n.id) }));
+  }
+  // The open page's name, and an open minion's pages as tabs.
+  const pageName = (d) => (ui.tab === 'minions' ? 'Minions' : ui.tab === 'sheet' ? sheetTabs(S, d).find((x) => x.id === sheetPart(d)).label : (MINION_PAGES.find(([id]) => id === ui.tab) || [])[1]);
+  function minionPages(d) {
+    if (!SHELL.compact()) return MINION_PAGES.map(([id, label]) => ({ id, label }));
+    const COLORS = { abilities: '--seg-ab', skills: '--seg-sk', advantages: '--seg-adv', powers: '--seg-pw' };
+    const list = modeNow() === 'sheet' ? sheetTabs(S, d).map((x) => Object.assign({}, x, { id: 'sh:' + x.id })) : MINION_PAGES.slice(1).map(([id, label]) => ({ id, label, color: COLORS[id] }));
+    return list.map((x) => Object.assign(x, { icon: tabIcon(x.id) }));
+  }
+  // Where a minion opens: in a narrow window's Edit mode, the tab last used there; otherwise its Sheet.
+  const kidPage = () => (SHELL.compact() && ui.mode === 'edit' ? ui.editTab || 'abilities' : 'sheet');
+  // To the other mode: to the same thing there, if it has it, or else the tab last used there. Coming straight back
+  // from Edit (ui.editFrom: the tab the switch went to, until another's chosen) is always to where you were, which
+  // needn't be what matches: from Condition, say, or from Equipment, which is built on the Powers tab.
+  const EDIT_OF = { abilities: 'abilities', skills: 'skills', powers: 'powers', equip: 'powers', advantages: 'advantages' };
+  function toggleMode() {
+    const to = modeNow() === 'sheet' ? 'edit' : 'sheet';
+    SHELL.switchTab(0, () => {
+      ui.mode = to;
+      if (ui.tab === 'minions') return;
+      if (to === 'edit') ui.tab = ui.editFrom = EDIT_OF[sheetPart(R.derive(S))] || ui.editTab || 'abilities';
+      else {
+        if (ui.editFrom !== ui.tab && EDIT_OF[ui.tab]) ui.shTab = ui.tab;
+        ui.tab = 'sheet'; ui.editFrom = null;
+      }
+    });
+  }
 
   // ------------------------------------------------------------ home (character list card)
   function homeCard(c) {
@@ -779,7 +854,8 @@
     onkeydown: (e) => { if (e.key === 'Enter') freeRoll(); } });
   const freeRoll = () => { const m = int(modIn.value); rollD20(m ? `d20 ${sign(m)}` : 'd20', m, 'free'); };
   const dicePanel = h('section', { class: 'dice-panel no-print', 'aria-label': 'Dice' },
-    h('div', { class: 'dice-head' }, h('h3', {}, 'Dice'), h('span', { class: 'grow' }), clearBtn, soundBtn),
+    h('div', { class: 'dice-head' }, h('h3', {}, 'Dice'), h('span', { class: 'grow' }), clearBtn, soundBtn,
+      h('button', { type: 'button', class: 'icon dice-close narrow-only', title: 'Close', 'aria-label': 'Close the dice', onclick: () => showDice(false) }, '×')),
     // the log, then (like a chat's message box) the free roll underneath it
     diceLog,
     h('div', { class: 'dice-free' },
@@ -812,15 +888,24 @@
     diceLog.replaceChildren(...(rolls.length ? rolls.map(entryEl).reverse() : [h('p', { class: 'faint small dice-empty' }, 'No rolls yet.')]));
     diceLog.scrollTop = diceLog.scrollHeight;
   }
-  // The panel belongs in the inspector while the Sheet is open.
+  // The panel belongs in the inspector while the Sheet is open. In a narrow window, where the inspector isn't always
+  // showing, it sits over the foot of the page instead: each roll opens it, and so does the status bar's dice button.
+  let diceOpen = false;
+  function showDice(open) {
+    diceOpen = open;
+    dicePanel.classList.toggle('open', open);
+    const b = document.querySelector('#app .sb-dice'); if (b) b.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) diceLog.scrollTop = diceLog.scrollHeight;
+  }
   function placeDice() {
-    const insp = ui.tab === 'sheet' && document.querySelector('#app .app-insp');
-    if (!insp) { dicePanel.remove(); return; }
-    insp.append(dicePanel);
+    const box = ui.tab === 'sheet' && document.querySelector(SHELL.compact() ? '#app .app' : '#app .app-insp');
+    if (!box) { dicePanel.remove(); return; }
+    box.append(dicePanel);
     if (rolls.some((r) => r.pending)) drawDice();   // re-inserting restarts animations; put the spin back where it was
   }
   function addEntry(e) {
     e.t = Date.now(); rolls.unshift(e);
+    if (SHELL.compact()) showDice(true);
     if (rolls.length > LOG_MAX) rolls.length = LOG_MAX;
     drawDice();
     return e;
@@ -976,7 +1061,7 @@
     arr.active = m === arr.modes[0] ? null : m.uid; modeFlash = { uid: m.uid, t: Date.now() }; commit();
   }
   function editPower(p) {
-    ui.tab = 'powers'; ui.addOpen = false; ui.pwNode = { type: 'power', id: p.uid }; commit();
+    ui.tab = 'powers'; ui.addOpen = false; ui.pwNode = { type: 'power', id: p.uid }; MMBENCH.ask(); commit();
   }
   const chip = (cls, [label, tipText], extra) => h('span', { class: 'kw ' + cls, title: tipText }, label, extra || null);
   // What happens to a target, in plain words.
@@ -1153,7 +1238,7 @@
   // Folding never redraws the page: a folded tile's contents are still there, just hidden (css .folded), so its
   // header is never swapped out between a press and its release, which would lose the click. Every click counts:
   // one made mid-slide turns the slide round from wherever it has got to. It takes as long as an effect opening in
-  // the Powers tab (revealCurve), on a curve that never overshoots (that would cut into the header).
+  // the Powers tab (REVEAL), on a curve that never overshoots (that would cut into the header).
   // (kept for each hero separately: copies of a hero, or heroes from the same archetype, share their powers' ids)
   const sheetKey = (id) => `${S.id}/${id}`;
   const foldJobs = new Map();   // the tile sliding → { end }, which settles it at once
@@ -1186,7 +1271,7 @@
     el.style.overflow = 'hidden';
     // (folding near the bottom of the page would pull it up and the header from under the pointer, so the page
     // keeps the room it needs until the pointer moves away)
-    const { ms } = revealCurve();
+    const { ms } = REVEAL;
     const anims = [el.animate([{ height: from + 'px' }, { height: to + 'px' }], { duration: ms, easing: 'cubic-bezier(.22, 1, .36, 1)', fill: 'both' })]
       .concat(rest.map((c, i) => c.animate([{ opacity: faded[i] }, { opacity: shut ? 0 : full[i] }], { duration: ms * 0.6, easing: 'ease-out', fill: 'both' })));
     if (to < from) SHELL.keepRoom(head, from - to);
@@ -1198,7 +1283,7 @@
     foldJobs.set(el, job);
     followFolds();
     anims[0].onfinish = job.end;
-    timer = setTimeout(job.end, ms + 150);   // (should the animation stall, or its tile be redrawn away)
+    timer = setTimeout(job.end, CORE.settle(ms) + 150);   // (should the animation stall, or its tile be redrawn away)
   }
   // A click on a power's name folds the power, as anywhere on its header, but a moment later: it may be the first of
   // a double-click, which renames it instead. (If a slow double-click comes after it has folded, that's undone.)
@@ -1620,7 +1705,7 @@
   function closeUp(el, from) {
     const to = boxH(el);
     if (from - to < 1 || !el.animate || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
-    const { ms } = revealCurve();
+    const { ms } = REVEAL;
     const anim = el.animate([{ height: from + 'px' }, { height: to + 'px' }], { duration: ms, easing: 'cubic-bezier(.22, 1, .36, 1)', fill: 'both' });
     let timer = 0;
     const job = {
@@ -1629,7 +1714,7 @@
     };
     foldJobs.set(el, job);
     layoutTiles({ fixed: true }); followFolds();
-    anim.onfinish = job.end; timer = setTimeout(job.end, ms + 150);
+    anim.onfinish = job.end; timer = setTimeout(job.end, CORE.settle(ms) + 150);
   }
   // With the keyboard: left and right change the width, up and down the number of columns of effects (more makes
   // it shorter); Delete or Backspace resets it.
@@ -1695,7 +1780,7 @@
   function toast(text) {
     const el = h('div', { class: 'toast', role: 'status' }, text);
     document.body.append(el);
-    setTimeout(() => el.classList.add('out'), 1800); setTimeout(() => el.remove(), 2300);
+    setTimeout(() => el.classList.add('out'), 1800); setTimeout(() => el.remove(), 1800 + CORE.settle(500));
   }
   const powerBlock = (list) => (list || S.powers.filter((p) => !p.equip)).map((p) => h('div', { class: 'pw' }, R.powerLines(p, measCtx).map((l) =>
     h('div', { class: `l i${l.indent}${l.head ? ' head' : ''}` }, l.alt ? '• ' : '', l.name ? h('b', {}, l.name + ': ') : null, l.text, '.'))));
@@ -1794,11 +1879,12 @@
         .concat(made.map((r) => [r.kid.id, kidName(r.kid) + (r !== row && r.slot ? ` (${r.slot.from})` : '')]), [['+', `+ Create a new ${what}`]]),
       (v) => { if (v === '+') createMinion(row); else chooseMinion(row, v ? made.find((r) => r.kid.id === v).kid : null); },
       { class: 'mn-sel' + (kid ? '' : ' none'), 'aria-label': `Which ${what} this is for` }),
-      kid ? h('button', { type: 'button', class: 'mn-go', title: `Open ${kidName(kid)} on the Minions tab`, 'aria-label': `Open ${kidName(kid)}`, onclick: () => openAt(kid.id, 'sheet') }, SHELL.icon('go')) : null);
+      kid ? h('button', { type: 'button', class: 'mn-go', title: `Open ${kidName(kid)} on the Minions tab`, 'aria-label': `Open ${kidName(kid)}`, onclick: () => openAt(kid.id, kidPage()) }, SHELL.icon('go')) : null);
   }
   // Show the advantage or effect a minion's chosen for.
   function goToSlot(row) {
-    if (row.slot.fx) { openAt(row.owner.id, 'powers'); ui.pwNode = { type: 'effect', id: row.slot.fx }; commit(); return; }
+    if (row.slot.fx) { openAt(row.owner.id, 'powers'); ui.pwNode = { type: 'effect', id: row.slot.fx }; MMBENCH.ask(); commit(); return; }
+    ui.advPane = 'mine';
     openAt(row.owner.id, 'advantages');
     const el = document.querySelector(`[data-k="mn-choose:${row.slot.key}"]`), tr = el && el.closest('tr');
     if (tr) { tr.scrollIntoView({ block: 'nearest' }); tr.classList.remove('flash-issue'); void tr.offsetWidth; tr.classList.add('flash-issue'); }
@@ -1846,7 +1932,7 @@
       const t = kid ? R.totals(kid).total : 0, budget = kid ? (slot ? slot.budget : budgetOf(kid)) : slot.budget, over = t > budget;
       const breaks = kid ? R.checkLimits(kid).list.length : 0, warns = minionWarnings(row);
       const adv = slot && slot.adv, key = kid ? kid.id : owner.id + slot.key;
-      const open = kid ? () => openAt(kid.id, 'sheet') : null;
+      const open = kid ? () => openAt(kid.id, kidPage()) : null;
       return h('article', { class: 'mn-card' + (kid ? '' : ' unbuilt') + (slot ? '' : ' loose'), 'data-minion': key },
         h('header', { class: 'mn-top' },
           kid ? h('button', { type: 'button', class: 'mn-art', tabindex: '-1', 'aria-hidden': 'true', onclick: open }, CORE.art(kid.art, '', kidName(kid))) : h('span', { class: 'mn-art', 'aria-hidden': 'true' }, CORE.art(null, '', '')),
@@ -1882,6 +1968,7 @@
   // points and pages.
   const MINION_PAGES = [['sheet', 'Sheet'], ['abilities', 'Abilities & Defenses'], ['skills', 'Skills'], ['advantages', 'Advantages'], ['powers', 'Powers'], ['bio', 'Biography']];
   function minionStrip(root, rows, ctx) {
+    const pages = minionPages(ctx.d), page = pageNow(ctx.d);
     const open = S.id !== root.id, row = open ? rows.find((r) => r.kid === S) : null, slot = row && row.slot;
     const chips = h('div', { class: 'mn-chips', role: 'tablist', 'aria-label': 'Minions', 'data-scroll': 'mn-chips' },
       h('button', { type: 'button', role: 'tab', class: 'mn-chip' + (open ? '' : ' on'), 'aria-selected': open ? 'false' : 'true', 'data-k': 'mnc:all', onclick: openMinions }, 'Overview'),
@@ -1889,7 +1976,7 @@
         if (!r.kid) return r.barred ? null : h('button', { type: 'button', class: 'mn-chip new', 'data-k': 'mnc:' + r.owner.id + r.slot.key, title: `Create a minion: ${r.slot.from}, ${pts(r.slot.budget)}`, onclick: () => openAt(createMinion(r), 'abilities') }, '+ ', r.slot.name || r.slot.role);
         const k = r.kid, on = k === S;
         return h('button', { type: 'button', role: 'tab', class: 'mn-chip' + (on ? ' on' : '') + (r.slot ? '' : ' loose'), 'aria-selected': on ? 'true' : 'false', 'data-k': 'mnc:' + k.id,
-          title: r.slot ? r.slot.from : 'Not chosen for anything', onclick: () => { if (!on) openAt(k.id, open ? ui.tab : 'sheet'); } }, CORE.art(k.art, '', ''), h('span', {}, kidName(k)));
+          title: r.slot ? r.slot.from : 'Not chosen for anything', onclick: () => { if (!on) openAt(k.id, open ? ui.tab : kidPage()); } }, CORE.art(k.art, '', ''), h('span', {}, kidName(k)));
       }));
     if (!open) return chips;
     const { t } = ctx, budget = budgetOf(S), over = t.total > budget, warns = row ? minionWarnings(row) : [];
@@ -1901,8 +1988,9 @@
       slot ? null : h('label', { class: 'mn-rank' }, 'Budget', stepper('mn-budget', int(S.budget), (v) => S.budget = v, 0, null, 'Budget')),
       h('span', { class: 'mn-total' + (over ? ' over' : ''), title: slot ? `Its budget comes from ${slot.from}` : null }, h('b', {}, t.total), ` / ${pts(budget)}`),
       warns.length ? h('span', { class: 'mn-flag', title: warns.join('\n') }, '⚠') : null,
-      h('div', { class: 'mn-pages', role: 'tablist', 'aria-label': `${kidName(S)}’s pages` }, MINION_PAGES.map(([id, l]) =>
-        h('button', { type: 'button', role: 'tab', class: ui.tab === id ? 'on' : '', 'aria-selected': ui.tab === id ? 'true' : 'false', 'data-k': 'mnp:' + id, onclick: () => goTab(id) }, l))),
+      h('div', { class: 'mn-pages', role: 'tablist', 'aria-label': `${kidName(S)}’s pages` }, pages.map((n) =>
+        h('button', { type: 'button', role: 'tab', class: page === n.id ? 'on' : '', 'aria-selected': page === n.id ? 'true' : 'false', 'data-k': 'mnp:' + n.id,
+          title: n.icon ? n.label : null, 'aria-label': n.icon ? SHELL.tabName(n) : null, onclick: () => goPage(n.id) }, n.icon ? SHELL.tabFace(n) : n.label))),
       SHELL.menuBtn(SHELL.icon('more'), () => [
         ['Print…', printDialog, 'Print this minion’s sheet'],
         ['Copy as text', () => copyText(statText(S, false), 'Stat block')],
@@ -2060,6 +2148,8 @@
     if (!tr.conds.includes(nx)) tr.conds = tr.conds.concat(nx);
     commit();
   }
+  // Minions, sidekicks and summoned creatures have no victory points of their own (p.139).
+  const hasVP = () => SHELL.rootOf(S).id === S.id;
   // Spend or gain a victory point (on the Sheet's tile, and in its list of uses).
   const vpButtons = (after) => h('span', { class: 'hp-btns' },
     h('button', { class: 'btn small', disabled: int(S.track.hero) <= 0, 'aria-label': 'Spend a victory point', title: 'Spend one', onclick: () => { S.track.hero = Math.max(0, int(S.track.hero) - 1); commit(); if (after) after(); } }, '−'),
@@ -2115,6 +2205,31 @@
   // Two columns, each a single stack so nothing leaves gaps beside it. Left, the character as numbers and state:
   // the condition panel, then every skill. Right, what the hero does: attacks beside one card of initiative,
   // victory points, abilities and defenses, then powers, advantages, movement.
+  // How it moves, its size and the like, each as a line of text.
+  function sheetMisc(d) {
+    const misc = [];
+    const table = !!(R.brew && R.brew.speed);
+    if (!table) for (const m of d.moves) misc.push(`${m.mode}${m.distance ? ' (distance)' : ''} ${m.rank}`);
+    for (const m of d.moves) if (table && m.distance) misc.push(`${m.mode} (distance rank) ${m.rank}`);
+    if (d.size !== -2) misc.push(`Size rank ${d.size}`);
+    if (d.lift) misc.push(`Lifting Strength ${(d.ab.STR || 0) + d.lift}`);
+    if (d.quickness) misc.push(`Quickness ${d.quickness}`);
+    return misc;
+  }
+  // In a narrow window, a part of the Sheet with nothing done to it yet says where to do it: what Edit is for there,
+  // or null once something has been. (Condition has none: it's changed right where it is.)
+  function editHint(part, d) {
+    const zero = (o) => Object.values(o).every((v) => v === 0);
+    const fresh = {
+      // (Unarmed is always there: it only counts once something's made it better)
+      attacks: () => d.attacks.every((a) => !a.uid && !a.attack && !a.rank) && !S.powers.some((p) => p.effects.some((e) => R.targetsOthers(e))) && 'add powers or equipment to attack with',
+      abilities: () => zero(d.ab) && zero(d.defs) && 'set abilities and defenses',
+      skills: () => !S.skills.some((r) => int(r.ranks) || r.spec) && !d.skills.some((x) => x.ranks || x.bonus) && 'add skill ranks',
+      powers: () => !S.powers.some((p) => !p.equip) && 'add powers',
+      advantages: () => !S.advantages.length && 'add advantages',
+    };
+    return (fresh[part] && fresh[part]()) || null;
+  }
   function viewSheet({ t, d }) {
     const pl = int(S.pl), tr = S.track;
     // A rollable tile: hovering lights it up in its colour and puts a d20 at the number's top-right corner.
@@ -2175,18 +2290,47 @@
       else skillRows.push(noRoll(sd, 'trained only', `${sd.id} can only be used with at least 1 rank.`));
     }
     const advs = S.advantages.map((a) => ({ a, def: R.ADV[a.id] })).filter((x) => x.def).sort((x, y) => x.def.name.localeCompare(y.def.name));
-    const misc = [];
-    const table = !!(R.brew && R.brew.speed);
-    if (!table) for (const m of d.moves) misc.push(`${m.mode}${m.distance ? ' (distance)' : ''} ${m.rank}`);
-    for (const m of d.moves) if (table && m.distance) misc.push(`${m.mode} (distance rank) ${m.rank}`);
-    if (d.size !== -2) misc.push(`Size rank ${d.size}`);
-    if (d.lift) misc.push(`Lifting Strength ${(d.ab.STR || 0) + d.lift}`);
-    if (d.quickness) misc.push(`Quickness ${d.quickness}`);
+    const misc = sheetMisc(d);
     const nTrained = d.skills.filter((x) => x.ranks > 0).length;
     const skillsCard = card('Skills', `${nTrained ? `${nTrained} trained · ` : ''}${pts(t.sk)}`, h('div', { class: 'sk-list' }, skillRows));
     const advCard = card('Advantages', `${pts(t.adv)}`, advs.length ? h('div', { class: 'adv-play' }, advs.map(({ a, def }) => h('div', { class: 'ap' },
       h('div', { class: 'ap-n' }, def.name, def.ranked && Math.max(1, int(a.ranks)) > 1 ? ` ${Math.max(1, int(a.ranks))}` : '', a.detail ? h('span', { class: 'muted ut' }, ` (${a.detail})`) : null),
       h('div', { class: 'ap-d' }, richRules(advText(def)))))) : h('p', { class: 'muted', style: 'margin:0' }, 'None.'));
+    // Abilities and defenses in one card, half each, with initiative and victory points down its left edge.
+    const abdefCard = h('section', { class: 'card abdef-card' },
+      h('div', { class: 'abdef' },
+        // Initiative and victory points, stacked down the card's left edge.
+        h('div', { class: 'abdef-core' },
+          rollTile('core', 'Initiative', 'Initiative', sign(d.initiative), d.initiative, srcText(d.initSrc)),
+          // (victory points and extra effort each have an ⓘ for the book's list of what they can do)
+          !hasVP() ? null : h('div', { class: 'st-tile core vp-tile' },
+            h('span', { class: 'st-key' }, 'Victory points'),
+            h('span', { class: 'st-v' }, int(tr.hero)),
+            vpButtons(),
+            infoBtn('victory-points', '.vp-tile', 'Victory points: what you can spend them on')),
+          // (its rules show while the pointer is on the ⓘ, and stay open when it's clicked)
+          h('div', { class: 'st-tile core ee-tile' + (hasCond('incapacitated') ? ' absent' : '') },
+            (() => { const nx = effortNext(); return h('button', { type: 'button', class: 'ee-use', disabled: !nx, title: nx ? `Use extra effort: you become ${nx}.\n(The book applies it at the start of your next turn${hasVP() ? '; spending a victory point then removes it' : ''}.)` : 'You’re incapacitated.',
+              onclick: useExtraEffort }, h('span', { class: 'st-key' }, 'Use extra effort'), h('span', { class: 'ee-cost' }, nx ? `→ ${nx}` : 'incapacitated')); })(),
+            infoBtn('extra-effort', '.ee-tile', 'Extra effort: the full rules'))),
+        h('div', { class: 'abdef-half' }, h('div', { class: 'card-head' }, h('h2', {}, 'Abilities')), h('div', { class: 'st-grid' }, abTiles)),
+        h('div', { class: 'abdef-half' }, h('div', { class: 'card-head' }, h('h2', {}, 'Defenses')),
+          h('div', { class: 'df-body' },
+            h('div', { class: 'df-group act' }, h('span', {}, 'Active'), h('span', { class: 'muted' }, 'attackers roll vs 10 + rank')),
+            h('div', { class: 'df-tiles act' }, defTiles.slice(0, 2)),
+            h('div', { class: 'df-group res' }, h('span', {}, 'Resistances'), h('span', { class: 'muted' }, 'you roll d20 + rank')),
+            h('div', { class: 'df-tiles res' }, defTiles.slice(2))))));
+    const miscCard = () => (misc.length ? card('Movement & other', null, h('p', { style: 'margin:0' }, misc.join(' • '))) : null);
+    // In a narrow window, one part at a time (see sheetTabs).
+    if (SHELL.compact()) {
+      const parts = { cond: () => conditionPanel(d), attacks: () => offenseCard(d), abilities: () => abdefCard, skills: () => skillsCard, powers: () => powersCard(t, d),
+        equip: () => equipmentCard(t), advantages: () => advCard, other: () => [miscCard(), brewCard(d)] };
+      const part = sheetPart(d), hint = editHint(part, d);
+      return h('div', { class: 'sheet mm-sheet sheet-v sheet-part', 'data-part': part },
+        hint ? h('p', { class: 'edit-hint' }, 'Tap ', h('b', {}, 'Edit'), ` at the top to ${hint}.`) : null,
+        // (an empty list's card would only say it's empty)
+        hint && (part === 'powers' || part === 'advantages') ? null : parts[part]());
+    }
     return h('div', { class: 'sheet mm-sheet sheet-v' },
       h('h1', { class: 'print-title' }, `${S.name || 'Unnamed hero'} — PL ${pl}`),
       h('div', { class: 'stack sv-left' },
@@ -2194,35 +2338,10 @@
         skillsCard),
       h('div', { class: 'stack sv-right' },
         // Attacks and defenses side by side: what you do to them, and what they need to do to you.
-        h('div', { class: 'sv-pair' }, offenseCard(d),
-          // Abilities and defenses in one card, half each, with initiative and victory points down its left edge.
-          h('section', { class: 'card abdef-card' },
-            h('div', { class: 'abdef' },
-              // Initiative and victory points, stacked down the card's left edge.
-              h('div', { class: 'abdef-core' },
-                rollTile('core', 'Initiative', 'Initiative', sign(d.initiative), d.initiative, srcText(d.initSrc)),
-                // (victory points and extra effort each have an ⓘ for the book's list of what they can do)
-                h('div', { class: 'st-tile core vp-tile' },
-                  h('span', { class: 'st-key' }, 'Victory points'),
-                  h('span', { class: 'st-v' }, int(tr.hero)),
-                  vpButtons(),
-                  infoBtn('victory-points', '.vp-tile', 'Victory points: what you can spend them on')),
-                // (its rules show while the pointer is on the ⓘ, and stay open when it's clicked)
-                h('div', { class: 'st-tile core ee-tile' + (hasCond('incapacitated') ? ' absent' : '') },
-                  (() => { const nx = effortNext(); return h('button', { type: 'button', class: 'ee-use', disabled: !nx, title: nx ? `Use extra effort: you become ${nx}.\n(The book applies it at the start of your next turn; spending a victory point then removes it.)` : 'You’re incapacitated.',
-                    onclick: useExtraEffort }, h('span', { class: 'st-key' }, 'Use extra effort'), h('span', { class: 'ee-cost' }, nx ? `→ ${nx}` : 'incapacitated')); })(),
-                  infoBtn('extra-effort', '.ee-tile', 'Extra effort: the full rules'))),
-              h('div', { class: 'abdef-half' }, h('div', { class: 'card-head' }, h('h2', {}, 'Abilities')), h('div', { class: 'st-grid' }, abTiles)),
-              h('div', { class: 'abdef-half' }, h('div', { class: 'card-head' }, h('h2', {}, 'Defenses')),
-                h('div', { class: 'df-body' },
-                  h('div', { class: 'df-group act' }, h('span', {}, 'Active'), h('span', { class: 'muted' }, 'attackers roll vs 10 + rank')),
-                  h('div', { class: 'df-tiles act' }, defTiles.slice(0, 2)),
-                  h('div', { class: 'df-group res' }, h('span', {}, 'Resistances'), h('span', { class: 'muted' }, 'you roll d20 + rank')),
-                  h('div', { class: 'df-tiles res' }, defTiles.slice(2))))))),
+        h('div', { class: 'sv-pair' }, offenseCard(d), abdefCard),
         powersCard(t, d), equipmentCard(t),
         advCard,
-        misc.length ? card('Movement & other', null, h('p', { style: 'margin:0' }, misc.join(' • '))) : null,
-        brewCard(d)));
+        miscCard(), brewCard(d)));
   }
 
   // ------------------------------------------------------------ PRINT
@@ -2295,7 +2414,7 @@
     };
     const core = h('div', { class: 'pr-core' },
       h('div', { class: 'pr-stat wide' }, h('span', { class: 'pr-k' }, 'Initiative'), h('b', {}, d.initiative == null ? '—' : sign(d.initiative))),
-      h('div', { class: 'pr-vp' }, h('span', { class: 'pr-k' }, 'Victory points'), h('span', { class: 'pr-vp-boxes' }, Array.from({ length: 8 }, () => h('i')))));
+      !hasVP() ? null : h('div', { class: 'pr-vp' }, h('span', { class: 'pr-k' }, 'Victory points'), h('span', { class: 'pr-vp-boxes' }, Array.from({ length: 8 }, () => h('i')))));
     const top = h('div', { class: 'pr-top' },
       h('div', { class: 'pr-block' }, h('h3', {}, 'Abilities'), abil),
       h('div', { class: 'pr-block' }, h('h3', {}, 'Defenses'), h('div', { class: 'pr-defs' }, D.DEFENSES.map(defRow))),
@@ -2511,7 +2630,7 @@
     }).observe(box);
     bioWidth = box.clientWidth;
     if (!was || was.id !== (S && S.id) || noMotion()) return;
-    const { ease, ms } = revealCurve(), timing = { duration: ms + 80, easing: ease };
+    const { ease, ms } = REVEAL, timing = { duration: ms + 80, easing: ease };
     const cards = [...box.querySelectorAll('.card')], now = cards.map((el) => el.getBoundingClientRect().height);   // (all measured before any moves)
     cards.forEach((el, i) => {
       const b = was.tiles[i];
@@ -2583,6 +2702,11 @@
   // Abilities & Defenses: two cards of tiles, one tile per trait — its total in big type, its rules text, where
   // the total comes from, then the ranks you buy and their cost. Defenses split into active defenses and
   // resistances, each showing the power level pair it's checked in.
+  // (On a phone the rules fold away, so the ranks stay within reach. Which are open lasts while the app is.)
+  const openTraits = new Set();
+  const traitRules = (id, text) => (!SHELL.phone() ? h('div', { class: 'bt-desc' }, text)
+    : h('details', { class: 'bt-rules', open: openTraits.has(id), ontoggle: (e) => { if (e.target.open) openTraits.add(id); else openTraits.delete(id); } },
+      h('summary', {}, 'Rules'), h('div', { class: 'bt-desc' }, text)));
   function viewAbilities({ t, d }) {
     const pl = int(S.pl), viol = R.violations(S, d);
     const abTiles = D.ABILITIES.map((a) => {
@@ -2592,7 +2716,7 @@
         h('div', { class: 'bt-value' }, absent ? h('span', { class: 'bt-na' }, 'Absent') : tip(String(v), d.abSrc[id]),
           extra ? h('span', { class: 'bt-delta', title: 'From powers such as Enhanced Strength or Growth' }, sign(extra)) : null,
           h('span', { class: 'bt-abbr' }, id)),
-        h('div', { class: 'bt-desc' }, abText(id)),
+        traitRules(id, abText(id)),
         h('div', { class: 'bt-ctl' }, absent ? h('span', { class: 'bt-note' }, 'No ranks') : stepper('ab-' + id, base, (x) => S.abilities[id] = x, -5, null, a.name),
           h('span', { class: 'bt-pp' }, absent ? '–10' : 2 * base, h('small', {}, Math.abs(absent ? 10 : 2 * base) === 1 ? ' point' : ' points'))),
         h('div', { class: 'bt-foot' }, check('abs-' + id, absent, (x) => { S.absent[id] = x; }, 'Absent', { title: 'Absent: refunds 10 points; needs GM approval (p.109)' })));
@@ -2607,7 +2731,7 @@
           info.kind === 'active' && v != null ? h('span', { class: 'bt-dc', title: 'Attack checks against you need this total' }, `DC ${10 + v}`) : null,
           d.imperv[df.id] ? h('span', { class: 'bt-delta', title: 'Ignores effects of this rank or less' }, `Imp. ${d.imperv[df.id]}`) : null,
           h('span', { class: 'bt-abbr' }, df.ab)),
-        h('div', { class: 'bt-desc' }, defText(df.id)),
+        traitRules(df.id, defText(df.id)),
         h('div', { class: 'bt-src' }, `${df.ab} ${base == null ? '—' : sign(base)}`, df.buy ? ` + ${bought} bought` : '', other ? h('span', { class: 'delta' }, ` ${sign(other)} other`) : null),
         h('div', { class: 'bt-ctl' }, df.buy ? [stepper('def-' + df.id, bought, (x) => S.defenses[df.id] = x, 0, null, df.id + ' bought ranks'),
           h('span', { class: 'bt-pp' }, bought, h('small', {}, bought === 1 ? ' point' : ' points'))]
@@ -2673,13 +2797,25 @@
     const pl = int(S.pl), cap = pl + 10;
     // The skill whose rules show beside the table: the last one clicked (a click on a control in the row counts too).
     const selSkill = R.SKILL[ui.skSel] ? ui.skSel : D.SKILLS[0].id;
-    const pickSkill = (id) => () => { if (ui.skSel === id) return; ui.skSel = id; commit(); };
+    // (In a narrow window they open under the skill instead, when its row is tapped rather than a control in it.)
+    const inline = SHELL.compact();
+    const pickSkill = (id) => (e) => {
+      if (inline) {
+        if (e.target.closest('button, input, select')) return;
+        if (ui.skOpen === id) closeDrop('sk', () => { ui.skOpen = null; }); else { ui.skOpen = id; dropOpening = 'sk:' + id; commit(); }
+        return;
+      }
+      if (ui.skSel === id) return; ui.skSel = id; commit();
+    };
+    const skSelected = (id) => (inline ? ui.skOpen === id : selSkill === id);
+    const skDrop = (id) => !inline || ui.skOpen !== id ? [] : h('tr', { class: 'adv-drop sk-drop' }, h('td', { colspan: 6 },
+      h('div', { class: 'adv-drop-in', 'data-drop': 'sk:' + id }, h('div', { class: 'adv-drop-body' }, richRules(skillText(id), R.SKILL[id].ab)))));
     const row = (r, i, sub) => {
       const sd = R.SKILL[r.skill], st = (T.skills || {})[r.skill];
       const ds = d.skills.find((x) => x.label === R.skillLabel(r)) || d.untrained.find((x) => x.label === R.skillLabel(r)) || { total: 0, bonus: 0, src: [] };
       const abv = d.ab[sd.ab], ranks = int(r.ranks), total = ds.total != null ? ds.total : (abv || 0) + ranks;
       const dim = !ranks && (sd.spec || (st && st.trained));
-      return h('tr', { class: (sub ? 'sub' : '') + (selSkill === r.skill ? ' sel' : ''), onclick: pickSkill(r.skill) },
+      return h('tr', { class: (sub ? 'sub' : '') + (skSelected(r.skill) ? ' sel' : ''), onclick: pickSkill(r.skill) },
         // (a specialty's picker also takes the Ability cell, which would only repeat its skill's, just above)
         h('td', { colspan: sub ? 2 : null }, sub ? specCell(r, i, h('button', { class: 'icon spec-x', title: 'Remove this specialty', 'aria-label': 'Remove specialty', onclick: (ev) => { ev.stopPropagation(); S.skills.splice(i, 1); commit(); } }, '×')) : h('b', {}, r.skill),
           !sub && st && st.trained ? h('span', { class: 'chip sk-trained', title: 'Can’t be used without at least 1 rank (p.113)' }, 'trained only') : null),
@@ -2691,7 +2827,7 @@
     };
     const rows = [];
     for (const sd of D.SKILLS) {
-      if (!sd.spec) { const i = S.skills.findIndex((r) => r.skill === sd.id); if (i >= 0) rows.push(row(S.skills[i], i, false)); continue; }
+      if (!sd.spec) { const i = S.skills.findIndex((r) => r.skill === sd.id); if (i >= 0) rows.push(row(S.skills[i], i, false), skDrop(sd.id)); continue; }
       // A skill with specialties reads like any other skill; its specialties hang under it as indented sub-rows.
       const st = (T.skills || {})[sd.id], specs = S.skills.map((r, i) => [r, i]).filter(([r]) => r.skill === sd.id), abv = d.ab[sd.ab];
       const addSpec = () => {
@@ -2699,12 +2835,12 @@
         const at = S.skills.findIndex((x) => order(x.skill) > order(sd.id));
         S.skills.splice(at < 0 ? S.skills.length : at, 0, { skill: sd.id, spec: '', ranks: 0 }); commit();
       };
-      rows.push(h('tr', { class: 'spec-parent' + (specs.length ? ' has-subs' : '') + (selSkill === sd.id ? ' sel' : ''), onclick: pickSkill(sd.id) },
+      rows.push(h('tr', { class: 'spec-parent' + (specs.length ? ' has-subs' : '') + (skSelected(sd.id) ? ' sel' : ''), onclick: pickSkill(sd.id) },
         h('td', {}, h('b', {}, sd.id), ' ',
           h('button', { class: 'add-btn add-spec', title: `Add a ${sd.id} specialty: ranks are bought separately for each weapon, power or field`, 'aria-label': `Add a ${sd.id} specialty`, onclick: addSpec }, '+')),
         h('td', { class: 'muted nowrap' }, h('span', { class: 'trn tr-' + sd.ab }, sd.ab), ` ${abv == null ? '—' : sign(abv)}`),
         h('td', { class: 'c sk-rk' }),
-        h('td', {}), h('td', {}), h('td', {})));
+        h('td', {}), h('td', {}), h('td', {})), skDrop(sd.id));
       specs.forEach(([r, i], k) => { const el = row(r, i, true); if (k === specs.length - 1) el.classList.add('last'); rows.push(el); });
     }
     const st = (T.skills || {})[selSkill], sd = R.SKILL[selSkill];
@@ -2776,9 +2912,28 @@
   // ------------------------------------------------------------ ADVANTAGES
   // A transfer list: the catalog on the left, what you've taken on the right, and the selected advantage's
   // full text underneath. Double-click, Enter or + adds; both tables scroll on their own.
+  // On a phone, the Advantages tab shows one of its lists at a time: these buttons switch between them
+  // (css/mobile.css shows the one named by the tab's data-pane). ui[key] is the one showing.
+  function panePick(key, panes) {
+    const cur = panes.some(([id]) => id === ui[key]) ? ui[key] : panes[0][0];
+    return h('div', { class: 'pane-pick phone-only', role: 'tablist' }, panes.map(([id, label]) =>
+      h('button', { type: 'button', role: 'tab', class: id === cur ? 'on' : '', 'aria-selected': id === cur ? 'true' : 'false', onclick: () => { ui[key] = id; commit(); } }, label)));
+  }
   function addAdvantage(a) {
     if (S.advantages.some((x) => x.id === a.id) && !a.multi) return;
-    S.advantages.push({ id: a.id, ranks: 1, detail: '', uid: uid() }); ui.advSel = a.id; commit();
+    const row = { id: a.id, ranks: 1, detail: '', uid: uid() };
+    S.advantages.push(row);
+    // (a description open in the catalog stays where it is, so what was clicked doesn't move)
+    if (ui.advIn !== 'cat') { ui.advSel = a.id; ui.advRow = row.uid; }
+    commit();
+    if (SHELL.phone() && ui.advPane === 'cat') toast(`Added ${a.name}`);
+  }
+  // (the catalog's − buttons: the newest, of those that can be taken more than once)
+  function dropAdvantage(a) {
+    const i = S.advantages.map((x) => x.id).lastIndexOf(a.id);
+    if (i < 0) return;
+    S.advantages.splice(i, 1); commit();
+    if (SHELL.phone() && ui.advPane === 'cat') toast(`Removed ${a.name}`);
   }
   function viewAdvantages({ t }) {
     const pl = int(S.pl);
@@ -2788,10 +2943,12 @@
       .sort((x, y) => y.s - x.s || x.i - y.i).map((r) => r.a);
     const selDef = R.ADV[ui.advSel];
     // Clicking an advantage opens its description in a panel that slides down under it, pushing the rows below
-    // down; clicking it again slides it shut. `where` is which list it opened in ('cat' or 'mine').
-    const select = (id, where, quiet) => {
-      if (ui.advSel === id && ui.advIn === where) { if (!quiet) closeAdvDrop(); return; }
-      ui.advSel = id; ui.advIn = where; dropOpening = quiet ? null : 'adv:' + id; commit();
+    // down; clicking it again slides it shut. `where` is which list it opened in ('cat' or 'mine'). One that's been
+    // taken is known by its own uid (advRow), as the same advantage can be taken more than once.
+    const select = (key, where, quiet) => {
+      const row = where === 'mine' ? S.advantages.find((a) => a.uid === key) : null;
+      if (ui.advIn === where && (where === 'mine' ? ui.advRow : ui.advSel) === key) { if (!quiet) closeAdvDrop(); return; }
+      ui.advSel = row ? row.id : key; ui.advRow = row ? key : null; ui.advIn = where; dropOpening = quiet ? null : 'adv:' + key; commit();
     };
     const move = (e, ids, i, where) => {
       if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return false;
@@ -2801,39 +2958,49 @@
     };
     // The sliding panel's contents: what the advantage is, what it gives, and (in the catalog) a button to add it.
     const takenN = S.advantages.filter((a) => a.id === (selDef && selDef.id)).length;
-    const advDrop = (a, cols, where) => h('tr', { class: 'adv-drop' }, h('td', { colspan: cols },
-      h('div', { class: 'adv-drop-in', 'data-drop': 'adv:' + a.id }, h('div', { class: 'adv-drop-body' },
+    const advDrop = (a, cols, where, key) => h('tr', { class: 'adv-drop' }, h('td', { colspan: cols },
+      h('div', { class: 'adv-drop-in', 'data-drop': 'adv:' + key }, h('div', { class: 'adv-drop-body' },
         h('div', { class: 'adv-drop-meta' }, h('span', { class: 'chip type-' + a.type }, a.type), a.ranked ? h('span', { class: 'chip' }, 'ranked') : null,
           a.max ? h('span', { class: 'chip' }, `max ${a.max === 'halfPL' ? 'half PL' : a.max}`) : null, pg(a.page)),
         h('div', { class: 'adv-drop-d' }, richRules(advText(a))),
         grantText(a, 1) ? h('p', { class: 'delta small', style: 'margin:0' }, '→ ' + grantText(a, 1) + (a.ranked ? ' per rank' : '')) : null,
         where === 'cat' && (!takenN || a.multi) ? h('button', { class: 'btn small primary', onclick: (e) => { e.stopPropagation(); addAdvantage(a); } }, takenN ? '+ Add another' : `+ Add ${a.name}`) : null))));
+    // The catalog's buttons. (With the same data-k, + and − keep the focus when one turns into the other.)
+    const addBtn = (a, label, k) => h('button', { class: 'add-btn', 'data-k': (k || 'adva:') + a.id, title: label, 'aria-label': label, onclick: (e) => { e.stopPropagation(); addAdvantage(a); } }, '+');
+    const removeBtn = (a, label, k, off) => h('button', { class: 'add-btn rm', 'data-k': (k || 'adva:') + a.id, title: label, 'aria-label': label, 'aria-disabled': off ? 'true' : null, onclick: (e) => { e.stopPropagation(); dropAdvantage(a); } }, '−');
+    // (how many times it's been taken. At 0, − does nothing but isn't disabled, so it doesn't lose the focus.)
+    const advCount = (a) => {
+      const n = S.advantages.filter((x) => x.id === a.id).length;
+      return h('div', { class: 'adv-count', role: 'group', 'aria-label': `${a.name}: taken ${n} ${n === 1 ? 'time' : 'times'}`, onclick: (e) => e.stopPropagation() },
+        removeBtn(a, n > 1 ? `Remove the newest ${a.name}` : `Remove ${a.name}`, 'advd:', !n), h('span', { class: 'adv-n' + (n ? '' : ' none') }, n), addBtn(a, n ? `Add another ${a.name}` : `Add ${a.name}`));
+    };
     const ids = list.map((a) => a.id);
     const catRows = list.map((a, i) => {
       const taken = S.advantages.some((x) => x.id === a.id) && !a.multi, on = ui.advSel === a.id;
       const open = on && ui.advIn === 'cat';
       const row = h('tr', { class: (open ? 'sel open' : '') + (taken ? ' dim' : ''), tabindex: on || (!selDef && i === 0) ? '0' : '-1', 'data-k': 'advc:' + a.id, 'aria-expanded': open ? 'true' : 'false',
         onclick: () => select(a.id, 'cat'), ondblclick: () => addAdvantage(a),
-        onkeydown: (e) => { if (move(e, ids, i, 'cat')) return; if (e.key === 'Enter') { e.preventDefault(); addAdvantage(a); } else if (e.key === ' ') { e.preventDefault(); select(a.id, 'cat'); } } },
+        onkeydown: (e) => { if (e.target !== e.currentTarget) return; if (move(e, ids, i, 'cat')) return; if (e.key === 'Enter') { e.preventDefault(); addAdvantage(a); } else if (e.key === ' ') { e.preventDefault(); select(a.id, 'cat'); } } },
         // (the add button comes first, on the side nearest the Taken list it adds to)
-        h('td', { class: 'c adv-add' }, taken ? h('span', { class: 'faint small' }, 'taken')
-          : h('button', { class: 'add-btn', title: `Add ${a.name}`, 'aria-label': `Add ${a.name}`, onclick: (e) => { e.stopPropagation(); addAdvantage(a); } }, '+')),
+        // (once it's taken, the button removes it. One that can be taken more than once has a counter instead, all of
+        // it there even at 0, so nothing moves. A double-click on these is only two clicks: on the row, it would add it.)
+        h('td', { class: 'c adv-add', ondblclick: (e) => e.stopPropagation() }, a.multi ? advCount(a) : taken ? removeBtn(a, `Remove ${a.name}`) : addBtn(a, `Add ${a.name}`)),
         h('td', {}, h('b', {}, a.name), a.ranked ? h('span', { class: 'faint small' }, ' · ranked') : null),
         h('td', {}, h('span', { class: 'chip type-' + a.type }, a.type)));
-      return open ? [row, advDrop(a, 3, 'cat')] : row;
+      return open ? [row, advDrop(a, 3, 'cat', a.id)] : row;
     });
-    const mineIds = S.advantages.map((a) => a.id);
+    const mineIds = S.advantages.filter((a) => R.ADV[a.id]).map((a) => a.uid);
     const mineRows = S.advantages.map((a, i) => {
       const def = R.ADV[a.id];
       if (!def) return h('tr', {}, h('td', { colspan: 5 }, `Unknown advantage ${a.id}`), h('td', {}, h('button', { class: 'icon', onclick: () => { S.advantages.splice(i, 1); commit(); } }, '×')));
       const ranks = def.ranked ? Math.max(1, int(a.ranks)) : 1;
       const max = def.max === 'halfPL' ? Math.floor(pl / 2) : def.max;
       const suggest = def.suggest === 'skills' ? D.SKILLS.map((x) => x.id).concat(S.skills.filter((x) => x.spec).map(R.skillLabel)) : def.suggest;
-      const g = grantText(def, ranks), iss = issuesFor((w) => w.adv === i), on = ui.advSel === a.id;
-      const open = on && ui.advIn === 'mine';
-      const row = h('tr', { class: (open ? 'sel open' : '') + (iss.length ? ' has-issue' : ''), 'data-adv': i, tabindex: '-1', 'data-k': 'advm:' + a.id, 'aria-expanded': open ? 'true' : 'false',
-        onclick: (e) => { if (e.target.closest('input, select, button, datalist')) return; select(a.id, 'mine'); },
-        onkeydown: (e) => { if (e.target !== e.currentTarget) return; if (move(e, mineIds, i, 'mine')) return; if (e.key === 'Delete') { e.preventDefault(); S.advantages.splice(i, 1); commit(); } } },
+      const g = grantText(def, ranks), iss = issuesFor((w) => w.adv === i);
+      const open = ui.advIn === 'mine' && ui.advRow === a.uid;
+      const row = h('tr', { class: (open ? 'sel open' : '') + (iss.length ? ' has-issue' : ''), 'data-adv': i, tabindex: '-1', 'data-k': 'advm:' + a.uid, 'aria-expanded': open ? 'true' : 'false',
+        onclick: (e) => { if (e.target.closest('input, select, button, datalist')) return; select(a.uid, 'mine'); },
+        onkeydown: (e) => { if (e.target !== e.currentTarget) return; if (move(e, mineIds, mineIds.indexOf(a.uid), 'mine')) return; if (e.key === 'Delete') { e.preventDefault(); S.advantages.splice(i, 1); commit(); } } },
         h('td', {}, h('b', {}, def.name), g ? h('div', { class: 'delta small' }, '→ ' + g) : null, iss.length ? inlineIssues(iss.filter((w) => !/exceeds its maximum/.test(w.text))) : null),
         h('td', { class: 'n' }, def.ranked ? stepper('adv-r-' + i, ranks, (v) => a.ranks = v, 1, null, def.name + ' ranks') : h('span', { class: 'faint' }, '—'),
           max && ranks > max ? h('div', { class: 'over small' }, `max ${max}`) : null),
@@ -2841,16 +3008,18 @@
           suggest ? h('datalist', { id: 'adv-s-' + i }, suggest.map((x) => h('option', { value: x }))) : null] : null),
         h('td', { class: 'n' + (max && ranks > max ? ' over' : '') }, ranks),
         h('td', { class: 'c' }, h('button', { class: 'icon', title: 'Remove (Delete)', 'aria-label': `Remove ${def.name}`, onclick: (e) => { e.stopPropagation(); S.advantages.splice(i, 1); commit(); } }, '×')));
-      return open && mineIds.indexOf(a.id) === i ? [row, advDrop(def, 5, 'mine')] : row;
+      return open ? [row, advDrop(def, 5, 'mine', a.uid)] : row;
     });
     return h('div', { class: 'fill-pane' },
       h('div', { class: 'pane-head' }, h('h2', {}, 'Advantages'), h('span', { class: 'muted small' }, '1 point per advantage or rank (p.130). Bonuses marked → are already applied across the sheet.')),
-      h('div', { class: 'xfer' },
+      panePick('advPane', [['mine', `Taken (${S.advantages.length})`], ['cat', 'Catalog']]),
+      h('div', { class: 'xfer', 'data-pane': ui.advPane || 'mine' },
         h('section', { class: 'xfer-col' },
           h('div', { class: 'xfer-tools' }, h('b', {}, 'Taken'), h('span', { class: 'muted small' }, `${S.advantages.length} · ${pts(t.adv)}`)),
           h('div', { class: 'xfer-scroll', 'data-scroll': 'adv-mine' }, h('table', { class: 'grid-table' },
             h('thead', {}, h('tr', {}, h('th', {}, 'Advantage'), h('th', { class: 'n' }, 'Ranks'), h('th', {}, 'Detail'), h('th', { class: 'n' }, 'Points'), h('th', {}))),
-            h('tbody', {}, mineRows.length ? mineRows : h('tr', {}, h('td', { colspan: 5, class: 'muted' }, 'None yet. Double-click an advantage in the catalog, or select it and press Enter.')))))),
+            h('tbody', {}, mineRows.length ? mineRows : h('tr', {}, h('td', { colspan: 5, class: 'muted' }, SHELL.phone() ? 'None yet. Tap Catalog, then + next to an advantage.' : SHELL.compact() ? 'None yet. Tap + next to an advantage in the catalog.'
+              : 'None yet. Double-click an advantage in the catalog, or select it and press Enter.')))))),
         h('section', { class: 'xfer-col' },
           h('div', { class: 'xfer-tools' },
             h('input', { type: 'search', 'data-k': 'adv-q', value: ui.advQ, placeholder: `Search ${D.ADVANTAGES.length} advantages…`, 'aria-label': 'Search advantages', oninput: (e) => { ui.advQ = e.target.value; commit(); } }),
@@ -2894,6 +3063,23 @@
   // redraw (afterRender → slideDrop), since the panel only exists once the page has been drawn. Used by the
   // advantages catalog and list ('adv') and the powers catalog ('pw').
   let dropOpening = null;
+  // The row a panel belongs to fades to its open colour, or back, as the panel slides. (How it looks when it isn't
+  // open is asked of the page, as that depends on the list, and on whether you're pointing at it.)
+  function tintRow(el, opening, ms, easing) {
+    const tr = el.closest('tr.adv-drop'), row = tr && tr.previousElementSibling;
+    if (!row || !row.animate) return;
+    const parts = [row, ...row.cells], was = row.className, color = () => parts.map((n) => getComputedStyle(n).backgroundColor);
+    parts.forEach((n) => { n.style.transition = 'none'; });   // (or they'd start to change here)
+    const open = color();
+    row.classList.remove('sel', 'open'); const shut = color();
+    row.className = was; color();
+    parts.forEach((n) => { n.style.transition = ''; });
+    parts.forEach((n, i) => {
+      if (open[i] === shut[i]) return;
+      const [from, to] = opening ? [shut[i], open[i]] : [open[i], shut[i]];
+      n.animate([{ backgroundColor: from }, { backgroundColor: to }], { duration: ms, easing, fill: opening ? 'none' : 'forwards' });
+    });
+  }
   function closeDrop(kind, clear) {
     const el = document.querySelector(`#app .adv-drop-in[data-drop^="${kind}:"]`);
     let fired = false;
@@ -2902,10 +3088,11 @@
     const box = el.closest('.xfer-scroll, .cat-scroll');
     const from = Math.min(el.offsetHeight, box ? Math.max(0, box.getBoundingClientRect().bottom - el.getBoundingClientRect().top) : el.offsetHeight);
     el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'forwards' });
+    tintRow(el, false, 200, 'cubic-bezier(.4, 0, .2, 1)');
     slideHeight(el, from, 0, { ms: 200, ease: 'cubic-bezier(.4, 0, .2, 1)', fill: 'forwards' }).done.then(done);
-    setTimeout(done, 260);   // in case the animation never reports finishing
+    setTimeout(done, CORE.settle(260));   // in case the animation never reports finishing
   }
-  const closeAdvDrop = () => closeDrop('adv', () => { ui.advSel = null; ui.advIn = null; });
+  const closeAdvDrop = () => closeDrop('adv', () => { ui.advSel = null; ui.advRow = null; ui.advIn = null; });
   function slideDrop() {
     if (!dropOpening) return;
     const el = document.querySelector(`#app .adv-drop-in[data-drop="${CSS.escape(dropOpening)}"]`); dropOpening = null;
@@ -2916,11 +3103,12 @@
     const reach = Math.min(el.offsetHeight, box ? box.clientHeight : el.offsetHeight);
     if (!reduceMotionMM()) {
       el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+      tintRow(el, true, 260, 'cubic-bezier(.2, .8, .2, 1)');
       slideHeight(el, 0, reach, { ms: 260, ease: 'cubic-bezier(.2, .8, .2, 1)' });
     }
     // Keep the whole panel in view if it opened near the bottom of the list.
     setTimeout(() => { const box = el.closest('.xfer-scroll, .cat-scroll'); if (!box) return; const r = el.getBoundingClientRect(), b = box.getBoundingClientRect();
-      if (r.bottom > b.bottom) box.scrollBy({ top: Math.min(r.bottom - b.bottom + 8, r.top - b.top - 40), behavior: reduceMotionMM() ? 'auto' : 'smooth' }); }, 230);
+      if (r.bottom > b.bottom) box.scrollBy({ top: Math.min(r.bottom - b.bottom + 8, r.top - b.top - 40), behavior: reduceMotionMM() ? 'auto' : 'smooth' }); }, CORE.settle(230));
   }
   const reduceMotionMM = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -3295,7 +3483,9 @@
     oninput: (e) => { p.name = e.target.value; const ed = document.querySelector(`[data-k="pw-n-${p.uid}"]`); if (ed) ed.value = p.name; },
     onkeydown: (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); endRename(p, true); } else if (e.key === 'Escape') { e.preventDefault(); endRename(p, false); } },
     onblur: () => { if (renaming && renaming.uid === p.uid) endRename(p, true); } });
+  // (In a narrow window, this is the power builder's list of powers instead: js/mm/bench.js.)
   function viewPowers(ctx) {
+    if (SHELL.compact()) return h('div', {}, MMBENCH.list);
     const { t, d } = ctx;
     let node = findNode(ui.pwNode);
     if (!node && S.powers.length) { ui.pwNode = { type: 'power', id: S.powers[0].uid }; node = findNode(ui.pwNode); }
@@ -3811,7 +4001,7 @@
   function foldArrays() {
     const was = arrsBefore; arrsBefore = null;
     if (!was || noMotion()) return;
-    const { ease, ms } = revealCurve(), timing = { duration: ms, easing: ease };
+    const { ease, ms } = REVEAL, timing = { duration: ms, easing: ease };
     document.querySelectorAll('#app .ed-body .ed-arr[data-sec]').forEach((el) => {
       const b = was[el.dataset.sec], shut = el.classList.contains('shut');
       if (!b || b.shut === shut || !el.animate) return;
@@ -3881,7 +4071,7 @@
   }
   // The drawer's contents fading in (opening) or out.
   function fadeDrawer(drawer, closing) {
-    const { ms } = revealCurve(), inner = drawer.firstElementChild;
+    const { ms } = REVEAL, inner = drawer.firstElementChild;
     if (!inner) return null;
     const fade = Math.max(120, Math.min(ms, ms * (closing ? 0.5 : 0.6)));
     return closing
@@ -3901,7 +4091,7 @@
     return look;
   }
   function easeTileLook(tile, opening) {
-    const { ease, ms } = revealCurve(), line = tile.querySelector(':scope > .fx-main > .fx-line');
+    const { ease, ms } = REVEAL, line = tile.querySelector(':scope > .fx-main > .fx-line');
     const open = tileLook(tile, true), shut = tileLook(tile, false), o = { duration: ms, easing: ease };
     tile.animate(opening ? [shut.tile, open.tile] : [open.tile, shut.tile], o);
     if (line && open.line) line.animate(opening ? [shut.line, open.line] : [open.line, shut.line], o);
@@ -3913,7 +4103,7 @@
   function shrinkClosedEffect(c) {
     const row = document.querySelector(`#app .ed-body [data-effect="${c.uid}"]:not(.open)`);
     if (!row || !c.drawer.animate || noMotion()) return;
-    const d = c.drawer, { ms } = revealCurve();
+    const d = c.drawer, { ms } = REVEAL;
     (drawerAnims.get(d) || []).forEach((a) => a.cancel());
     for (const el of [d, c.head]) if (el) {
       el.querySelectorAll('[data-k]').forEach((x) => x.removeAttribute('data-k'));   // (only to look at now)
@@ -3921,7 +4111,7 @@
     }
     // the drawer as it was, laid over the space under the closed row's header, with the tile's sides
     row.classList.add('shutting');   // (first: it's what the ghost and curtain are placed against)
-    const y0 = drawerTop(row), { ease } = revealCurve(), timing = { duration: ms, easing: ease };
+    const y0 = drawerTop(row), { ease } = REVEAL, timing = { duration: ms, easing: ease };
     const ghost = drawerGhost(row, y0, c.h, d);
     easeTileLook(row, false);
     const mods = row.querySelector(':scope > .fx-main .fx-mods');
@@ -3940,24 +4130,22 @@
     const done = () => { ghost.remove(); row.classList.remove('shutting'); };
     a[0].finished.then(done, done);
   }
-  function growOpenEffect(again) {
+  function growOpenEffect() {
     const n = ui.tab === 'powers' && ui.pwNode && ui.pwNode.type === 'effect' ? ui.pwNode.id : null;
     const was = grownFx; grownFx = n;
     const c = closing; closing = null;
     if (c && c.uid === was && was !== n && ui.tab === 'powers') shrinkClosedEffect(c);
-    if (!n || (n === was && !again)) return;
+    if (!n || n === was) return;
     const tile = document.querySelector(`#app .ed-body [data-effect="${n}"].open`);
     const drawer = tile && tile.querySelector(':scope > .fx-drawer');
     if (!drawer || !drawer.animate || noMotion()) return;
-    const { ms } = revealCurve();
-    if (!again) {
-      easeTileLook(tile, true);
-      // the header stays put: only the rules header fades in over it, and the extras' chips fade away
-      const f = Math.max(140, ms * 0.6), th = tile.querySelector(':scope > .tr-head'), mods = tile.querySelector(':scope > .fx-main .fx-mods');
-      if (th) th.animate([{ opacity: 0, transform: 'translateX(8px)' }, { opacity: 1, transform: 'none' }], { duration: f, easing: 'ease-out' });
-      if (mods) mods.animate([{ opacity: 1, visibility: 'visible' }, { opacity: 0, visibility: 'visible' }], { duration: f * 0.7, easing: 'ease-out' });
-    }
-    const H = drawer.getBoundingClientRect().height, { ease } = revealCurve(), timing = { duration: ms, easing: ease };
+    const { ms } = REVEAL;
+    easeTileLook(tile, true);
+    // the header stays put: only the rules header fades in over it, and the extras' chips fade away
+    const f = Math.max(140, ms * 0.6), th = tile.querySelector(':scope > .tr-head'), mods = tile.querySelector(':scope > .fx-main .fx-mods');
+    if (th) th.animate([{ opacity: 0, transform: 'translateX(8px)' }, { opacity: 1, transform: 'none' }], { duration: f, easing: 'ease-out' });
+    if (mods) mods.animate([{ opacity: 1, visibility: 'visible' }, { opacity: 0, visibility: 'visible' }], { duration: f * 0.7, easing: 'ease-out' });
+    const H = drawer.getBoundingClientRect().height, { ease } = REVEAL, timing = { duration: ms, easing: ease };
     tile.classList.add('growing');
     fadeDrawer(drawer, false);
     const a = curtain(tile, drawerTop(tile), H, true, timing).concat(slideBelow(tile, -H, 0, timing));
@@ -3965,90 +4153,8 @@
     const done = () => tile.classList.remove('growing');
     a[0].finished.then(done, done);
   }
-  // ------------------------------------------------------------ the reveal animation's curve
-  // The curve and length of the effect reveal (ui.fxCurve: [x1, y1, x2, y2] of a cubic Bézier, ui.fxMs), and a
-  // small floating tool to shape them: drag the two handles on the graph, pick a preset, set the length, and watch
-  // a sample block (or replay the reveal on the open effect). Opened from the ⋯ menu.
-  const CURVE_DEFAULT = [0, 1.087, .221, .926], MS_DEFAULT = 320;
-  const CURVE_PRESETS = [['Snap', CURVE_DEFAULT], ['Glide', [.22, 1, .36, 1]], ['Smooth', [.45, 0, .2, 1]], ['Ease in-out', [.65, 0, .35, 1]], ['Overshoot', [.34, 1.56, .64, 1]], ['Linear', [0, 0, 1, 1]]];
-  function revealCurve() {
-    const c = Array.isArray(ui.fxCurve) && ui.fxCurve.length === 4 && ui.fxCurve.every((x) => typeof x === 'number' && isFinite(x)) ? ui.fxCurve : CURVE_DEFAULT;
-    const ms = Math.min(2000, Math.max(40, +ui.fxMs || MS_DEFAULT));
-    return { c, ms, ease: `cubic-bezier(${c.map((x) => +x.toFixed(3)).join(', ')})` };
-  }
-  let curveTool = null;
-  function openCurveTool() {
-    if (curveTool) { curveTool.remove(); curveTool = null; return; }
-    const NS = 'http://www.w3.org/2000/svg', W = 200, H = 250;
-    const px = (x) => 20 + x * 160, py = (y) => 195 - y * 140;          // y 0 → 195, y 1 → 55
-    const fromPx = (X, Y) => [Math.min(1, Math.max(0, (X - 20) / 160)), Math.min(1.35, Math.max(-.35, (195 - Y) / 140))];
-    const svgEl = (tag, attrs) => { const el = document.createElementNS(NS, tag); for (const k in attrs) el.setAttribute(k, attrs[k]); return el; };
-    const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, class: 'cv-graph' });
-    const grid = svgEl('rect', { x: px(0), y: py(1), width: 160, height: 140, class: 'cv-box' });
-    const l1 = svgEl('line', { class: 'cv-arm' }), l2 = svgEl('line', { class: 'cv-arm' }), path = svgEl('path', { class: 'cv-path' });
-    const h1 = svgEl('circle', { r: 7, class: 'cv-h' }), h2 = svgEl('circle', { r: 7, class: 'cv-h' });
-    svg.append(grid, svgEl('line', { x1: px(0), y1: py(0), x2: px(1), y2: py(1), class: 'cv-diag' }), l1, l2, path, h1, h2);
-    const read = h('code', { class: 'cv-read' });
-    const msIn = h('input', { type: 'range', min: 60, max: 1000, step: 10, 'aria-label': 'Length' }), msOut = h('span', { class: 'cv-ms' });
-    const dot = h('div', { class: 'cv-dot' });
-    const presets = h('div', { class: 'cv-presets' }, CURVE_PRESETS.map(([l, c]) => h('button', { type: 'button', class: 'btn small', onclick: () => set(c.slice()) }, l)));
-    const save = () => store.set(UISTORE, JSON.stringify(ui));
-    let demo = null;
-    const play = () => {
-      const { ease, ms } = revealCurve();
-      if (demo) demo.cancel();
-      demo = dot.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(calc(var(--cv-run) * 1px))' }], { duration: ms, easing: ease, fill: 'forwards' });
-      growOpenEffect(true);
-    };
-    let playTimer = null;
-    function draw() {
-      const { c, ms, ease } = revealCurve();
-      path.setAttribute('d', `M${px(0)} ${py(0)} C${px(c[0])} ${py(c[1])} ${px(c[2])} ${py(c[3])} ${px(1)} ${py(1)}`);
-      for (const [l, hd, x0, y0, x, y] of [[l1, h1, 0, 0, c[0], c[1]], [l2, h2, 1, 1, c[2], c[3]]]) {
-        Object.entries({ x1: px(x0), y1: py(y0), x2: px(x), y2: py(y) }).forEach(([k, v]) => l.setAttribute(k, v));
-        hd.setAttribute('cx', px(x)); hd.setAttribute('cy', py(y));
-      }
-      for (const [g, x, y] of [[grab1, c[0], c[1]], [grab2, c[2], c[3]]]) { g.setAttribute('cx', px(x)); g.setAttribute('cy', py(y)); }
-      read.textContent = ease; msIn.value = ms; msOut.textContent = ms + ' ms';
-    }
-    function set(c, ms) {
-      if (c) ui.fxCurve = c.map((x) => +x.toFixed(3));
-      if (ms) ui.fxMs = ms;
-      save(); draw();
-      clearTimeout(playTimer); playTimer = setTimeout(play, 250);
-    }
-    // (the drag follows the pointer anywhere in the window, not just over the small handle: the desktop app's
-    // webview doesn't reliably hand a captured pointer back to an SVG handle, so a drag stopped the moment the
-    // pointer slipped off it, and the release that saves and replays the curve was never seen)
-    const drag = (i) => (ev) => {
-      if (ev.button !== 0) return;
-      ev.preventDefault();
-      const move = (e) => {
-        const r = svg.getBoundingClientRect(), [x, y] = fromPx((e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height);
-        const c = revealCurve().c.slice(); c[i] = x; c[i + 1] = y; ui.fxCurve = c.map((v) => +v.toFixed(3)); draw();
-      };
-      const up = () => { removeEventListener('pointermove', move, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true); svg.classList.remove('dragging'); set(null); };
-      addEventListener('pointermove', move, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true);
-      svg.classList.add('dragging'); move(ev);
-    };
-    // (each handle has a larger, invisible grab area around it)
-    const grab1 = svgEl('circle', { r: 16, class: 'cv-grab' }), grab2 = svgEl('circle', { r: 16, class: 'cv-grab' });
-    svg.append(grab1, grab2);
-    for (const [el, i] of [[h1, 0], [grab1, 0], [h2, 2], [grab2, 2]]) el.addEventListener('pointerdown', drag(i));
-    msIn.addEventListener('input', () => set(null, +msIn.value));
-    curveTool = h('div', { class: 'curve-tool', role: 'dialog', 'aria-label': 'Reveal animation' },
-      h('div', { class: 'cv-head' }, h('b', {}, 'Reveal animation'), h('span', { class: 'grow' }),
-        h('button', { type: 'button', class: 'tn-x cv-x', 'aria-label': 'Close', title: 'Close', onclick: () => { curveTool.remove(); curveTool = null; } }, '×')),
-      h('p', { class: 'cv-note' }, 'How an effect tile opens: drag the two handles to shape the curve.'),
-      svg, read, presets,
-      h('label', { class: 'cv-len' }, 'Length', msIn, msOut),
-      h('div', { class: 'cv-track' }, dot),
-      h('div', { class: 'cv-foot' },
-        h('button', { type: 'button', class: 'btn small primary', onclick: play, title: 'Play the sample, and replay the reveal on the open effect' }, '▶ Play'),
-        h('button', { type: 'button', class: 'btn small', onclick: () => { delete ui.fxCurve; delete ui.fxMs; save(); draw(); play(); } }, 'Reset')));
-    document.body.append(curveTool);
-    draw();
-  }
+  // How an effect opens and shuts, and what else moves the same way: the curve, and the length.
+  const REVEAL = { ease: 'cubic-bezier(0, 1.087, .221, .926)', ms: 320 };
 
   // After a render: scroll the editor to what was just picked in the outline (or added), and flash it.
   let edFocus = null;
@@ -4494,8 +4600,8 @@
   // ------------------------------------------------------------ Ctrl+K commands
   function mmCommands() {
     const out = [];
-    [['sheet', 'Sheet'], ['abilities', 'Abilities & Defenses'], ['skills', 'Skills'], ['advantages', 'Advantages'], ['powers', 'Powers'], ['bio', 'Biography']]
-      .forEach(([id, l]) => out.push({ group: 'Go to', name: l, desc: 'tab', run: () => goTab(id) }));
+    if (SHELL.compact()) for (const x of sheetTabs(S, R.derive(S))) out.push({ group: 'Go to', name: x.label, desc: 'Sheet', run: () => goPage('sh:' + x.id) });
+    MINION_PAGES.slice(SHELL.compact() ? 1 : 0).forEach(([id, l]) => out.push({ group: 'Go to', name: l, desc: SHELL.compact() ? 'Edit' : 'tab', run: () => goTab(id) }));
     if (minionRows(SHELL.rootOf(S)).length) out.push({ group: 'Go to', name: 'Minions', desc: 'tab', run: openMinions });
     out.push({ group: 'App', name: 'Copy as text', desc: 'stat block', run: () => copyText(statText(S, false), 'Stat block') },
       { group: 'App', name: 'Copy as Markdown', desc: 'stat block', run: () => copyText(statText(S, true), 'Stat block') });
@@ -4505,12 +4611,12 @@
       const p = node.p, m = node.m || (node.e && node.e.mode ? (R.arrayOf(p, node.e) || {}).mode : null);
       const where = (p.name || 'this power') + (m ? ` › ${R.modeLabel(p, m)}` : '');
       for (const e of R.effectsList()) if (!e.banned) out.push({ group: `Add to ${where}`, name: e.name, desc: `effect · ${costLabel(e)}`,
-        run: () => { const ne = newEffect(e.id); if (m) ne.mode = m.uid; p.effects.push(ne); selectNode('effect', ne.uid); flashNode('effect', ne.uid); commit(); } });
+        run: () => { const ne = newEffect(e.id); if (m) ne.mode = m.uid; p.effects.push(ne); selectNode('effect', ne.uid); flashNode('effect', ne.uid); MMBENCH.ask(); commit(); } });
     }
     for (const x of catalogItems()) if (!x.banned) out.push({ group: x.kind === 'gear' ? 'Add equipment' : 'Add a power', name: x.name, desc: x.kind === 'tpl' ? `sample power · ${x.cost}` : x.kind === 'gear' ? `${(x.tag || 'equipment').toLowerCase()} · ${x.cost}` : `${x.type.toLowerCase()} effect · ${x.cost}`,
-      run: () => { ui.tab = 'powers'; addPower(x.kind, x.id); } });
+      run: () => { ui.tab = 'powers'; MMBENCH.ask(); addPower(x.kind, x.id); } });
     for (const a of D.ADVANTAGES) if (a.multi || !S.advantages.some((y) => y.id === a.id)) out.push({ group: 'Add an advantage', name: a.name, desc: `${a.type}${a.ranked ? ', ranked' : ''}`,
-      run: () => { ui.tab = 'advantages'; addAdvantage(a); } });
+      run: () => { ui.tab = 'advantages'; ui.advPane = 'mine'; addAdvantage(a); } });
     for (const sd of D.SKILLS.filter((x) => x.spec)) out.push({ group: 'Add a skill specialty', name: `${sd.id} specialty`, run: () => {
       const order = (n) => D.SKILLS.findIndex((x) => x.id === n), at = S.skills.findIndex((x) => order(x.skill) > order(sd.id));
       S.skills.splice(at < 0 ? S.skills.length : at, 0, { skill: sd.id, spec: '', ranks: 0 }); ui.tab = 'skills'; commit(); } });
@@ -4523,12 +4629,32 @@
   // Abilities and defenses, for the trait colours (js/shell.js colorTraits).
   const MM_TRAITS = D.ABILITIES.map((a) => ({ c: a.id, words: [a.name, a.id] })).concat(D.DEFENSES.map((df) => ({ c: df.id, words: [df.id] })));
 
+  // ------------------------------------------------------------ the power builder for narrow windows (js/mm/bench.js)
+  // What it needs from here. (Rules are given as what richRules and the like make.)
+  let benchCtx = null;   // what renderChar last worked out about the open character
+  MMBENCH.init({
+    S: () => S, ui, commit, budgetOf, newEffect, gear: equipFromCatalog, newGear, eqIcon, goToIssue, rulesName,
+    effectRules: (e) => { const def = R.EFF[e.eff]; return [rulesWithStats(e.eff === 'custom' ? (e.cfg.text || def.desc) : (effectText(e.eff) || def.desc), true), brewNote(def.brewNote)]; },
+    modRules: (e, md, m) => [modRules(e, md, m), brewNote(md.brewNote)],
+    flawRules: (k) => richRules(full('powers', k)),
+    partialSay: (e, md, m, i, rank) => { const x = partialSay(e, md, m, i, rank); return x ? x.outerHTML : ''; },
+    // The minion a Summon effect is for (minionSelect): null if it can't have one.
+    minion: (e) => {
+      const key = 'fx:' + e.uid, row = curRows.find((x) => x.slot && x.owner === S && x.slot.key === key);
+      if (!row) return null;
+      if (row.barred) return { barred: true };
+      const made = curRows.filter((x) => x.kid && x.owner === S), kid = row.kid;
+      return { value: kid ? kid.id : '', name: kid ? kidName(kid) : '', open: () => openAt(kid.id, kidPage()),
+        options: [['', kid ? 'No minion' : 'Choose a minion…']].concat(made.map((x) => [x.kid.id, kidName(x.kid) + (x !== row && x.slot ? ` (${x.slot.from})` : '')]), [['+', '+ Create a new minion']]),
+        choose: (v) => { if (v === '+') createMinion(row); else chooseMinion(row, v ? made.find((x) => x.kid.id === v).kid : null); } };
+    },
+  });
+
   SHELL.register({
     id: 'mmcc', short: 'MMCC', name: 'MMCC',
     blurb: 'Character points, power levels and a d20. Build heroes effect by effect, checked against every PL limit.',
     keys: KEYS,
     legacyHash: true, unnamed: 'Unnamed hero',
-    emptyText: 'Create a hero to start building, or import one you exported earlier.',
     blank, normalize,
     migrate: legacySheet,
     // Character files have no system tag: v2 sheets, or old v1 sheets from before the roster.
@@ -4541,6 +4667,11 @@
     init: () => BREWUI.load(),
     homeActions: () => [SHELL.tbBtn('Homebrew rules…', () => BREWUI.open(), 'Make, import and export homebrew rules for your table', 'tb-roomy')],
     homeMenu: () => [['Homebrew rules…', () => BREWUI.open(), 'Make, import and export homebrew rules for your table']],
+    // A copied hero's advantages and effects now name its copied minions (ids: old id → new; js/shell.js unpack).
+    relink: (c, ids) => {
+      for (const a of c.advantages) if (ids.has(a.minion)) a.minion = ids.get(a.minion);
+      for (const p of c.powers) for (const e of p.effects) if (e.cfg && ids.has(e.cfg.minion)) e.cfg.minion = ids.get(e.cfg.minion);
+    },
     fromImport: (data) => (data.v === 2 ? normalize(data) : migrateV1(data)),
     charName: (c) => c.name, setName: (c, n) => { c.name = n; },
     card: homeCard,
@@ -4577,12 +4708,13 @@
           onclick: () => apply((c) => { const t = c.track; t.bruise = 0; t.injuries = 0; t.cond = 'ok'; t.conds = []; }) }, 'Recover fully')];
     },
     title: (c) => { const n = c.name || 'Unnamed hero'; return `${n.length > 80 ? n.slice(0, 79) + '…' : n} · MMCC`; },
-    onOpen: (c) => { Object.assign(ui, { tab: openTab || 'sheet', open: {}, addOpen: false, pwSel: null }); rolls = logs[c.id] || (logs[c.id] = []); drawDice(); openTab = null; },
-    beforeRender: () => { hideTip(); noteOpenEffect(); noteBio(); },
+    onOpen: (c) => { if (!openTab) ui.shTab = ui.editFrom = null; Object.assign(ui, { tab: openTab || 'sheet', open: {}, addOpen: false, pwSel: null }); showDice(false); rolls = logs[c.id] || (logs[c.id] = []); drawDice(); openTab = null; },
+    onBack: () => MMBENCH.back(),
+    beforeRender: () => { MMBENCH.before(); hideTip(); noteOpenEffect(); noteBio(); },
     printView: () => printSheet(), printFit,   // (the printed sheet: js/shell.js preparePrint)
     saveUI: () => store.set(UISTORE, JSON.stringify(ui)),
     render: renderChar,
-    afterScroll: () => placePickers(),
+    afterScroll: () => { placePickers(); MMBENCH.after(benchCtx); },
     afterRender: () => { if (corePopEl && !document.querySelector(".core-info")) closeCorePop(); placeDice(); showMinionTab(); placePowerTiles(); revealFocus(); slideDrop(); alignEffects(); placeRulesHead(); growOpenEffect(); revealModRule(); foldArrays(); markNewIssues(); easeBio(); BIOARRANGE.apply(arrangeHost); },
     // Start-up warm-up (js/shell.js warmUp): draw every tab, and each side panel, once behind the loading screen,
     // so the first real visit to each is as quick as later ones. Puts the tab state back as it was afterwards.

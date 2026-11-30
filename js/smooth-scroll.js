@@ -35,17 +35,24 @@
 
   function tick(now) {
     frame = 0;
+    var test = window.DEVCURVE && DEVCURVE.test;   // (development: a curve being tried, js/dev-curve.js)
     jobs.forEach(function (j, el) {
       var dt = Math.min(64, now - (j.last || now - 16.7)); j.last = now;
       var k = 1 - Math.pow(1 - EASE, dt / 16.7);
       var sy = Math.abs(j.top) < 0.5 ? j.top : j.top * k, sx = Math.abs(j.left) < 0.5 ? j.left : j.left * k;
+      if (test) {
+        // (what was left to go when the last notch came follows the curve, instead of that share of it)
+        if (!j.t0) { j.t0 = now; j.top0 = j.top; j.left0 = j.left; }
+        var p = (now - j.t0) / (test.ms || DEVCURVE.SCROLL_MS), left = 1 - DEVCURVE.at(test.c, p);
+        sy = j.top - j.top0 * left; sx = j.left - j.left0 * left;
+      }
       var y0 = el.scrollTop, x0 = el.scrollLeft;
       if (sy) el.scrollTop = y0 + sy;
       if (sx) el.scrollLeft = x0 + sx;
       // (at an end the box stops moving, and the rest is dropped)
-      j.top = Math.abs(sy) >= 1 && Math.abs(el.scrollTop - y0) < 0.5 ? 0 : j.top - sy;
-      j.left = Math.abs(sx) >= 1 && Math.abs(el.scrollLeft - x0) < 0.5 ? 0 : j.left - sx;
-      if (Math.abs(j.top) < 0.5 && Math.abs(j.left) < 0.5) jobs.delete(el);
+      if (Math.abs(sy) >= 1 && Math.abs(el.scrollTop - y0) < 0.5) j.top = j.top0 = 0; else j.top -= sy;
+      if (Math.abs(sx) >= 1 && Math.abs(el.scrollLeft - x0) < 0.5) j.left = j.left0 = 0; else j.left -= sx;
+      if (test ? p >= 1 : Math.abs(j.top) < 0.5 && Math.abs(j.left) < 0.5) jobs.delete(el);
     });
     if (jobs.size) frame = requestAnimationFrame(tick);
   }
@@ -66,7 +73,7 @@
     // (turning the other way stops what's left first)
     if (dy && Math.sign(dy) !== Math.sign(j.top)) j.top = 0;
     if (dx && Math.sign(dx) !== Math.sign(j.left)) j.left = 0;
-    j.top += dy; j.left += dx;
+    j.top += dy; j.left += dx; j.t0 = 0;
     jobs.set(el, j);
     if (!frame) { j.last = 0; frame = requestAnimationFrame(tick); }
   }, { passive: false });

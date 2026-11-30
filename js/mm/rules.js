@@ -335,7 +335,10 @@ var MMRULES = (function () {
     if (power.hq) {   // (its effects are features, a point each, whatever they'd cost as powers)
       const q = hqTraits(power.hq, power.effects.length), effects = {};
       for (const e of power.effects) effects[e.uid] = effectCost(e);
-      return { total: q.total, subtotal: q.total, removable: 0, activation: 0, effects, modes: {}, hq: q };
+      // (an array's no use there, as each effect's a point anyway, but if there is one, its modes still need to be here)
+      const modes = {};
+      for (const arr of power.arrays || []) arr.modes.forEach((m, i) => { modes[m.uid] = { worth: modeEffects(power, m).reduce((t, e) => t + effects[e.uid].total, 0), cost: 0, primary: i === 0 }; });
+      return { total: q.total, subtotal: q.total, removable: 0, activation: 0, effects, modes, hq: q };
     }
     const effects = {}, modes = {};
     let subtotal = power.vehicle ? vehicleTraits(power.vehicle).total : 0;

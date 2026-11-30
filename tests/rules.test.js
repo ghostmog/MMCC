@@ -526,4 +526,13 @@ test('Minion can be taken any number of times, and needs no detail; Sidekick onl
   assert.ok(/Sidekick is taken more than once/.test(issues('sidekick', 'sidekick').join()));
 });
 
+test('A headquarters with an array in it costs the same, and can still be checked', () => {
+  const arrays = [{ uid: 'a', modes: [{ uid: 'm1', name: '' }, { uid: 'm2', name: '' }] }];
+  const hq = (more) => ({ uid: 'hq', name: 'Base', equip: true, hq: { size: 'Small', tough: 6, features: [] }, effects: [Object.assign(fx('damage', 5), more && { mode: 'm1' })], arrays: more ? arrays : [] });
+  assert.strictEqual(R.powerCost(hq(true)).total, R.powerCost(hq(false)).total);
+  assert.strictEqual(R.powerCost(hq(true)).modes.m2.cost, 0);
+  const s = base({ powers: [hq(true)] });
+  assert.ok(Array.isArray(R.validate(s)) && R.checkLimits(s).list);
+});
+
 console.log(`\n${n} tests passed`);

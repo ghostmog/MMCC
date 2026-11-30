@@ -202,9 +202,16 @@ span.status { cursor: default; }
 .xfer-tools input[type=search] { flex: 1; min-width: 10rem; }
 .xfer-scroll { flex: 1; min-height: 0; overflow: auto; }
 .xfer .grid-table { border: 0; border-radius: 0; }
+/* with less room, what you've taken (the list with fields in it) gets more of it than the catalog */
+@container main (max-width: 58rem) {
+  .xfer { grid-template-columns: minmax(0, 4fr) minmax(0, 3fr); }
+  .xfer .grid-table :is(th, td) { padding-left: 0.375rem; padding-right: 0.375rem; }
+}
 .xfer tbody tr { cursor: default; }
 .add-btn { width: 1.375rem; height: 1.375rem; border-radius: 0.3125rem; border: 1px solid var(--line-strong); background: var(--paper); color: var(--info); font: 600 0.9375rem/1 system-ui, sans-serif; cursor: pointer; padding: 0; }
 .add-btn:hover { background: var(--info); border-color: var(--info); color: #fff; }
+.add-btn.rm { color: var(--accent); }
+.add-btn.rm:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
 .cell-in { width: 100%; min-width: 6.875rem; }
 .grid-table tr.has-issue td:first-child { box-shadow: inset 0.1875rem 0 var(--warn); }
 .desc-strip { flex: none; margin-top: 0.625rem; padding: 0.5625rem 0.75rem; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); font-size: 0.78125rem; line-height: 1.5; min-height: 2.5rem; }
@@ -591,6 +598,8 @@ button.st-tile:active { transform: translateY(1px); }
 @keyframes flash-row { from { background: color-mix(in srgb, var(--info) 22%, transparent); } }
 .enter-next { animation: enter-next .26s var(--ease); }
 .enter-prev { animation: enter-prev .26s var(--ease); }
+/* (a page starts a little to the side of where it goes, which would give the pane a scrollbar until it's there) */
+.app-main:has(> .enter-next, > .enter-prev) { overflow-x: hidden; }
 .enter-fade { animation: fade-in .18s ease-out; }
 
 /* things that appear */
@@ -1097,10 +1106,20 @@ select option, select optgroup { color: var(--ink); background-color: var(--pape
 
 /* Advantages: the description slides open under the clicked row and pushes the rest of the list down */
 .xfer tbody tr.open td { background: var(--sel); border-bottom-color: transparent; }
-.xfer tbody tr.adv-drop td { padding: 0; background: var(--sel); }
-.xfer .adv-add { width: 3rem; }
-.xfer tbody tr.adv-drop:hover td { background: var(--sel); }
-.adv-drop-in { overflow: hidden; }
+/* (the panel has the colour, not its cell, which is its full height from the start: the rows below, sliding over it,
+   can be seen through) */
+.xfer tbody tr.adv-drop td { padding: 0; background: none; }
+.xfer .adv-add { width: 4.625rem; padding-inline: 0.375rem; }
+/* (the same weight once it's taken: a narrower name could wrap differently, and change the row's height) */
+.xfer .grid-table tr.dim td b { font-weight: bolder; }
+/* (those that can be taken more than once: −, how many, +. The column fits it in every row, so the names line up.) */
+.adv-count { display: flex; align-items: center; justify-content: center; }
+.adv-count .add-btn { flex: none; }
+.adv-n { flex: none; width: 1.125rem; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+.adv-n.none { color: var(--muted); font-weight: 400; }
+.add-btn[aria-disabled="true"] { opacity: .4; pointer-events: none; }
+.xfer tbody tr.adv-drop:hover td { background: none; }
+.adv-drop-in { overflow: hidden; background: var(--sel); }
 .adv-drop-body { display: grid; gap: 0.4375rem; justify-items: start; padding: 2px 0.75rem 0.75rem 0.875rem; border-left: 0.1875rem solid var(--info); margin-left: 0.375rem; }
 .adv-drop-meta { display: flex; flex-wrap: wrap; gap: 0.3125rem; align-items: center; }
 .adv-drop-d { margin: 0; font-size: 0.8125rem; line-height: 1.5; color: var(--ink); }
@@ -1123,9 +1142,10 @@ select option, select optgroup { color: var(--ink); background-color: var(--pape
 /* opening a character: the side panel slides in from the right */
 /* (only the panel moves: sliding and fading are drawn by the graphics card; animating the columns' widths made the
    whole window lay itself out again on every frame) */
-.app.insp-enter .app-body { overflow: hidden; }
-.app.insp-enter .app-insp { animation: insp-slide .38s var(--ease); }
-@keyframes insp-slide { from { transform: translateX(100%); opacity: .4; } }
+/* going between the character list and a character: the old screen, sliding away (js/shell.js startPan) */
+.pan-ghost { position: fixed; inset: 0; z-index: 50; overflow: hidden; pointer-events: none; }
+.panning .edge-cue { visibility: hidden !important; }
+@media print { .pan-ghost { display: none; } }
 
 /* ------------------------------------------------ header pass: one control height, one bottom line.
    In the character header every control (PL and Budget, the gauge, the rules menu and the buttons) sits on the
@@ -1205,9 +1225,9 @@ select option, select optgroup { color: var(--ink); background-color: var(--pape
 .abdef .st-tile:not(.core) { align-content: center; }
 .abdef-half { min-width: 0; display: grid; grid-row: span 2; grid-template-rows: subgrid; align-content: start; }
 .abdef-half + .abdef-half { padding-left: 0.875rem; border-left: 1px solid var(--line); }
-/* the three small tiles (initiative, victory points, extra effort) share the column's height equally, their
+/* the small tiles (initiative, victory points, extra effort; a minion has no victory points) share the column's height equally, their
    contents centred in them */
-.abdef-core { grid-row: 1 / span 2; display: grid; grid-template-rows: 1fr 1fr 1fr; gap: 0.3125rem; }
+.abdef-core { grid-row: 1 / span 2; display: grid; grid-auto-rows: 1fr; gap: 0.3125rem; }
 .abdef-core .st-tile.core { grid-template-rows: auto 1.5rem auto; align-content: center; row-gap: 0.125rem; padding: 0.3125rem 0.25rem 0.375rem; }
 .abdef-core .st-tile.core .st-v { font-size: 1.3125rem; }
 .abdef-core .hp-btns .btn { line-height: 1rem; }
@@ -1247,7 +1267,7 @@ select option, select optgroup { color: var(--ink); background-color: var(--pape
 @container abdef (max-width: 40rem) {
   .abdef { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
   .abdef-half { grid-row: auto; grid-template-rows: none; }
-  .abdef-core { grid-row: auto; grid-template-columns: 1fr 1fr 1fr; grid-template-rows: none; margin-bottom: 0.75rem; }
+  .abdef-core { grid-row: auto; grid-auto-flow: column; grid-auto-columns: 1fr; grid-auto-rows: auto; margin-bottom: 0.75rem; }
   .abdef-half + .abdef-half { padding-left: 0; border-left: 0; margin-top: 0.875rem; }
 }
 .sheet-v .abdef-half .card-head { margin: 0 0 0.625rem; padding: 0 0 0.5rem; }
@@ -1407,8 +1427,8 @@ button.st-tile.core .d20.mark { color: var(--info); }
 .pw-cat .cat-table .add-btn:hover { background: var(--tc, var(--info)); border-color: var(--tc, var(--info)); color: var(--paper); }
 
 /* the powers catalog: an entry's details slide open under its row, as in the advantages catalog */
-.cat-table tbody tr.adv-drop td { padding: 0; background: var(--sel); border-bottom: 0; }
-.cat-table tbody tr.adv-drop:hover td { background: var(--sel); }
+.cat-table tbody tr.adv-drop td { padding: 0; background: none; border-bottom: 0; }
+.cat-table tbody tr.adv-drop:hover td { background: none; }
 .pw-cat .pw-detail.inline { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; position: static; max-height: none; overflow: visible; gap: 0.5rem; }
 .pw-detail.inline h3 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-top: 0.375rem; }
 .pw-detail.inline .params { font-size: 0.78125rem; }
@@ -1776,34 +1796,6 @@ aside.tr { display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .pw-flaw-l { font-size: 0.75rem; color: var(--muted); }
 .fx-open.with-rules .fx-part { grid-template-columns: minmax(0, 1fr); } .fx-open.with-rules .fx-part > *, .fx-open.with-rules .mod-r { min-width: 0; }
 
-/* ------------------------------------------------ the reveal animation tool (js/mm/app.js openCurveTool)
-   A small floating card at the bottom right: the curve as a graph with two handles, presets, length, and a sample. */
-.curve-tool { position: fixed; right: 1.125rem; bottom: calc(var(--sb-h) + 0.875rem); z-index: 300; width: 15.25rem; display: grid; gap: 0.5rem; padding: 0.625rem 0.75rem 0.75rem;
-  background: var(--paper); color: var(--ink); border: 1px solid var(--line-strong); border-radius: 0.625rem; box-shadow: 0 0.625rem 1.875rem rgb(0 0 0 / .25); font-size: 0.78125rem; }
-.cv-head { display: flex; align-items: center; gap: 0.5rem; }
-.cv-head b { font-size: 0.8125rem; }
-.cv-x { opacity: 1; width: 1.25rem; height: 1.25rem; font-size: 1.0625rem; }
-.cv-note { margin: 0; color: var(--muted); font-size: 0.75rem; }
-.cv-graph { display: block; width: 100%; height: auto; touch-action: none; user-select: none; }
-.cv-box { fill: var(--paper-2); stroke: var(--line-strong); stroke-width: 1; }
-.cv-diag { stroke: var(--line-strong); stroke-dasharray: 3 3; }
-.cv-arm { stroke: var(--muted); stroke-width: 1.5; }
-.cv-path { fill: none; stroke: var(--info); stroke-width: 3; stroke-linecap: round; }
-.cv-h { fill: var(--paper); stroke: var(--info); stroke-width: 2.5; cursor: grab; }
-.cv-h:hover { fill: var(--info-soft); }
-.cv-h:active { cursor: grabbing; }
-.cv-grab { fill: transparent; cursor: grab; }
-.cv-graph.dragging, .cv-graph.dragging * { cursor: grabbing; }
-.cv-read { font: 0.71875rem/1.3 ui-monospace, Menlo, monospace; color: var(--muted); text-align: center; }
-.cv-presets { display: flex; flex-wrap: wrap; gap: 0.25rem; }
-.cv-presets .btn { font-size: 0.71875rem; padding: 1px 0.4375rem; }
-.cv-len { display: grid; grid-template-columns: auto minmax(0, 1fr) 3.25rem; align-items: center; gap: 0.5rem; color: var(--muted); }
-.cv-len input { width: 100%; accent-color: var(--info); }
-.cv-ms { font-variant-numeric: tabular-nums; text-align: right; color: var(--ink); }
-.cv-track { --cv-run: 196; position: relative; height: 1.375rem; border-radius: 0.375rem; background: var(--paper-2); border: 1px solid var(--line); overflow: hidden; }
-.cv-dot { position: absolute; left: 2px; top: 2px; width: 1.25rem; height: 1rem; border-radius: 0.25rem; background: var(--info); }
-.cv-foot { display: flex; gap: 0.375rem; }
-
 /* ------------------------------------------------ loading screen (index.html #boot, js/shell.js warmUp) */
 /* The app's masthead colours, the brand badge and a small spinner while start-up gets things ready.
    It fades in only after a moment, so a quick start-up is never a flash; then it fades away. */
@@ -1812,6 +1804,7 @@ aside.tr { display: grid; grid-template-rows: auto minmax(0, 1fr); }
 #boot .boot-in { display: grid; justify-items: center; gap: 1rem; opacity: 0; animation: boot-in .25s ease .12s forwards; }
 #boot .boot-brand { font: 700 1.875rem/1 var(--oswald); letter-spacing: .04em; background: var(--brand); color: #14213d; padding: 0.4375rem 1rem; border-radius: 0.3125rem; transform: skew(-8deg); }
 #boot .boot-spin { width: 1.375rem; height: 1.375rem; border-radius: 50%; border: 0.15625rem solid rgba(255, 255, 255, .14); border-top-color: var(--brand); animation: boot-spin .7s linear infinite; }
+#boot .boot-failed { max-width: 20rem; padding: 0 1rem; text-align: center; line-height: 1.5; color: var(--mast-ink); }
 #boot.done { opacity: 0; pointer-events: none; }
 @keyframes boot-in { to { opacity: 1; } }
 @keyframes boot-spin { to { transform: rotate(1turn); } }
@@ -2004,7 +1997,10 @@ aside.tr { display: grid; grid-template-rows: auto minmax(0, 1fr); }
    right always stays in view */
 .app-sb > span:not(.grow):not(.sb-sep) { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .app-sb > .sb-dev { flex-shrink: 4; }
-.app-sb > .sb-save, .app-sb > button { flex: none; }
+.app-sb > .sb-save, .app-sb > button, .app-sb > .sb-view { flex: none; }
+.app-sb > .sb-curves { height: 1.25rem; padding: 0 0.5rem; font: inherit; font-size: 0.71875rem; color: var(--ink); background: var(--paper); border: 1px solid var(--line-strong); border-radius: 0.25rem; cursor: pointer; }
+.app-sb > .sb-curves[aria-expanded="true"] { color: var(--info); border-color: var(--info); }
+.app-sb > .sb-view { height: 1.25rem; padding-top: 0; padding-bottom: 0; font-size: 0.71875rem; }
 /* the header with very little room (the smallest window at large text sizes): the rules chip keeps just its
    book and arrow (its name is in its tooltip), the points gauge narrows, and undo/redo leave the toolbar (Ctrl+Z
    and Ctrl+Y still work) */

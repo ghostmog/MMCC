@@ -1,0 +1,420 @@
+/* Narrow windows: tablets and phones. Loaded after desktop.css, which it rearranges; nothing here applies to a
+   desktop window. Two widths, the same ones js/shell.js uses (compact and phone):
+     60rem  the inspector opens over the page, the header folds, the status bar becomes a row of buttons
+     47.9375rem (767px)  one column throughout; lists that sit side by side show one at a time
+   (In a media query 1rem is always 16px, whatever the text size.) */
+.narrow-only, .phone-only { display: none !important; }
+
+@media screen and (max-width: 60rem) {
+  .narrow-only { display: revert !important; }
+  :root { --sb-h: 3.25rem; --gut: 0.875rem; --tap: 2.75rem; }
+  /* (dvh: the height that's really showing, as a phone's browser bars come and go) */
+  .app { height: 100vh; height: 100dvh; overflow: hidden auto; grid-template-rows: max-content max-content minmax(12rem, 1fr) var(--sb-h); }
+  /* (the page always gets some room: if the header and tabs leave too little, as large text on a small phone can,
+     the whole screen scrolls. max-content, as auto rows could be squeezed smaller than what's in them) */
+  .app.has-strip { grid-template-rows: max-content max-content max-content minmax(12rem, 1fr) var(--sb-h); }
+  .app > .app-sb { position: sticky; bottom: 0; z-index: 30; }
+  .app-body { position: relative; grid-template-columns: minmax(0, 1fr); }
+  .app-main { padding: var(--gut) var(--gut) 1.5rem; }
+  button, select, summary, [role="button"] { touch-action: manipulation; }
+
+  /* ---------------------------------------------- header
+     A character's: back and a portrait two lines tall; beside them, the Sheet / Edit switch, search and ⋯, over the
+     name; under those, the points gauge and the button that opens the settings (.tb-fold); then the settings, when
+     they're open. With more room (a tablet), the name is on one line with the switch and buttons. (Lines are set
+     apart by the margins of what's on them, not a gap, as the switch's own, 3, is usually empty.) The three groups the desktop header
+     is made of don't box anything here (display: contents), so their parts share one grid. */
+  .app-tb, .app.has-band .app-tb { grid-template-columns: auto minmax(0, 1fr); gap: 0.625rem; padding: 0.5rem var(--gut); --tb-ctl: 2.375rem; }
+  .app-tb .tb-btn { font-size: 0.875rem; }
+  .app-tb .tb-find { width: var(--tb-ctl); padding: 0; }
+  .tb-find-l, .tb-kbd { display: none; }
+  .app-tb .tb-find .tb-ico, .app-tb .tb-more .tb-ico { width: 1.125rem; height: 1.125rem; }
+  .tb-right > * + * { margin-left: 0.5rem; }
+  .tb-right > .tb-acts { padding-left: 0; border-left: 0; gap: 0.5rem; }
+
+  .app:not(.has-band) .tb-left:empty { display: none; }
+  /* (large text on a small phone: the buttons wrap) */
+  .app:not(.has-band) .app-tb { display: flex; flex-wrap: wrap; justify-content: space-between; }
+  .app:not(.has-band) .tb-right { flex: 0 1 auto; flex-wrap: wrap; height: auto; row-gap: 0.375rem; }
+
+  /* (its colour changes over a set height, so it's the same when there's more below: see slideHead, js/shell.js) */
+  .app.has-band .app-tb { background: linear-gradient(180deg, var(--mast), var(--mast-2) 9rem); grid-template-columns: auto auto minmax(0, 1fr) auto auto auto; align-items: center; gap: 0 0.5rem; }
+  .app.has-band :is(.tb-left, .tb-hero, .tb-hero-txt, .tb-right) { display: contents; }
+  .app.has-band .tb-center { grid-area: 4 / 1 / auto / -1; display: flex; flex-flow: row wrap; align-items: center; gap: 0.5rem 0.75rem; margin-top: 0.5rem; }
+  .app.has-band :is(.tb-right, .tb-acts) > *, .app.has-band .tb-right > * + * { margin: 0; }
+  .app.has-band .app-tb :is(.brand, .tb-group, .tb-export) { display: none; }
+  .app.has-band .tb-back { grid-area: 1 / 1 / span 2; width: 2rem; height: var(--tap); margin: 0 -0.25rem 0 -0.5rem; }
+  .app.has-band .app-tb .tb-avatar { grid-area: 1 / 2 / span 2; width: 5rem; height: 5rem; }
+  .app.has-band .app-tb .hero-name { grid-area: 1 / 3 / span 2; width: 100%; max-width: none; min-width: 0; height: 2.625rem; margin: 0; padding: 0.125rem 2px 0; font-size: 1.75rem !important; line-height: 2.375rem; letter-spacing: .02em; }
+  .app.has-band .mode-sw { grid-area: 1 / 4 / span 2; }
+  .app.has-band .tb-find { grid-area: 1 / 5 / span 2; }
+  .app.has-band .tb-right > .tb-acts { grid-area: 1 / 6 / span 2; }
+  @container tb (max-width: 46rem) {
+    .app.has-band .app-tb .hero-name { grid-area: 2 / 3 / auto / -1; margin-top: 0.25rem; font-size: 1.5rem !important; }
+    .app.has-band .app-tb .hero-name.long { font-size: 1.25rem !important; }
+    .app.has-band .mode-sw { grid-area: 1 / 3 / auto / 5; justify-self: end; width: min(100%, 8.5rem); }
+    .app.has-band .tb-find { grid-area: 1 / 5; }
+    .app.has-band .tb-right > .tb-acts { grid-area: 1 / 6; }
+  }
+  @container tb (max-width: 20rem) { .app.has-band .app-tb .tb-avatar { width: 4rem; height: 4rem; } }
+  /* (large text on a small phone: the switch gets a line of its own) */
+  @container tb (max-width: 17rem) {
+    .app.has-band .mode-sw { grid-area: 3 / 1 / auto / -1; width: 100%; margin-top: 0.5rem; }
+    .app.has-band .app-tb .tb-find { justify-self: end; }
+  }
+  /* (the gauge's numbers sit over its bar) */
+  .app.has-band .tb-gauge { flex: 1 1 4rem; width: auto; min-width: 0; height: auto; grid-template-columns: minmax(0, 1fr); gap: 0.3125rem; }
+  .tb-gauge .band-total { min-width: 0; font-size: 1rem; text-align: left; overflow: hidden; }
+  .tb-gauge .band-total small { font-size: 0.75rem; }
+  .tb-gauge .band-meter { height: 0.4375rem; outline-width: 1px; }
+  /* the switch between the Sheet and editing: both names, with a thumb under the one you're in */
+  .mode-sw { position: relative; display: inline-grid !important; grid-template-columns: 1fr 1fr; align-items: center; width: 8.5rem; height: 2.375rem; padding: 0.1875rem; cursor: pointer;
+    font: 600 0.875rem/1 var(--display); color: var(--mast-muted); background: rgba(0, 0, 0, .28); border: 1px solid rgba(255, 255, 255, .2); border-radius: 999px; }
+  .mode-thumb { position: absolute; top: 0.1875rem; bottom: 0.1875rem; left: 0.1875rem; width: calc(50% - 0.1875rem); border-radius: 999px; background: var(--brand); }
+  .mode-sw.on .mode-thumb { transform: translateX(100%); }
+  .mode-l { position: relative; text-align: center; }
+  .mode-l.cur { color: #14213d; }
+  .mode-sw:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  .app.has-band .tb-fold { flex: none; margin-left: auto; height: 2.375rem; padding: 0 0.5rem 0 0.75rem; gap: 0.25rem; display: inline-flex !important; }
+  .app-tb .tb-fold .tb-ico { width: 1.125rem; height: 1.125rem; color: var(--brand); transition: color .12s; }
+  .app-tb .tb-fold[aria-expanded="true"] { color: #14213d; background: var(--brand); border-color: var(--brand); }
+  .app-tb .tb-fold[aria-expanded="true"] .tb-ico { color: inherit; }
+  /* the settings: a card in the page's colours, so it stands out from the header, pointing at the button that opens
+     it. (It's one box, so it fades as one: js/shell.js slideHead.) */
+  .app:not(.head-open) .tb-panel { display: none; }
+  .tb-panel { --mast-ink: var(--ink); --mast-muted: var(--muted); grid-area: 5 / 1 / auto / -1; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.75rem 0.5rem;
+    margin: 0.75rem 0 0.25rem; padding: 0 0.75rem 0.75rem; color: var(--ink); background: var(--paper); border: 1px solid var(--brand); border-top-width: 0.1875rem; border-radius: 0.625rem; box-shadow: 0 0.375rem 1.25rem rgba(0, 0, 0, .35); }
+  .tb-panel::before { content: ""; position: absolute; right: 1.75rem; bottom: 100%; margin-bottom: 0.125rem; border: 0.4375rem solid transparent; border-top-width: 0; border-bottom-color: var(--brand); }
+  .tb-panel > b { min-width: 0; font: 650 0.9375rem/2.5rem var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tb-panel-x { justify-self: end; width: 2.5rem; height: 2.5rem; margin-right: -0.75rem; padding: 0; font-size: 1.375rem; line-height: 1; color: var(--muted); background: none; border: 0; border-radius: 0.5rem; cursor: pointer; }
+  .app.has-band .tb-panel > .tb-hero-row { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.5rem; margin-top: -0.5rem; }
+  .tb-hero-row .tb-field { flex: 1 1 6rem; display: grid; gap: 0.3125rem; }
+  .app-tb .tb-hero-row .tb-field > label { display: block; font-size: 0.75rem; line-height: 1; }
+  .tb-hero-row .tb-spin { display: grid; grid-template-columns: 2.125rem minmax(0, 1fr) 2.125rem; }
+  .tb-hero-row .tb-spin button { width: auto; font-size: 1.0625rem; }
+  .app-tb .tb-hero-row .tb-spin input { width: 100%; min-width: 0; }
+  .tb-panel > .tb-set { display: flex; }
+  .tb-rules-pick { flex: 1; }
+  .tb-rules-pick .tbr-txt { display: flex; flex: 1; }
+  .tbr-cap { display: inline; }
+  .tbr-name { max-width: none; font-size: 0.875rem; }
+  .app-tb .tb-panel :is(.tb-spin, .tb-rules-pick, .tb-theme) { color: var(--ink); background: var(--paper-2); border-color: var(--line-strong); }
+  .app-tb .tb-panel .tb-spin:focus-within { border-color: var(--info); }
+  .app-tb .tb-panel .tb-spin button { color: var(--info); }
+  .tb-panel button.tb-note, .tb-panel .tb-rules-pick.has-brew > .tb-ico:first-child { color: var(--info); }
+  .app-tb .tb-panel .tb-rules-pick.missing { border-color: var(--warn); }
+  .tb-panel .tb-rules-pick.missing > .tb-ico:first-child, .tb-panel .tb-rules-pick.missing .tbr-cap { color: var(--warn); }
+  /* (while it opens or shuts, what's below the header is drawn over it: slideHead, js/shell.js) */
+  .app.head-moving { overflow: hidden; }
+  .head-moving > :is(.app-tabs, .app-strip, .app-body) { z-index: 21; }
+  .head-moving > .app-body { background: var(--bg); }
+  .head-moving > .app-sb { z-index: 22; }
+  .head-moving .app-body [data-scroll] { --fb: 0; }
+  body:has(.head-moving) .edge-cue { opacity: 0; }
+
+  /* ---------------------------------------------- tabs: each just its symbol (js/mm/app.js TAB_ICONS), all sharing
+     the row so every one is always in view; then the open one's name, which stays put over the page */
+  .app-tabs { gap: 0.1875rem; padding-inline: 0.5rem; overflow: hidden; }
+  .app-tabs .tab { flex: 1 1 0; min-width: 0; height: 2.75rem; align-items: center; justify-content: center; padding: 0; }
+  .tab-face { position: relative; display: inline-flex; }
+  .tab-face .tb-ico { width: 1.375rem; height: 1.375rem; }
+  .on > .tab-face { color: var(--tab-c, var(--ink)); }
+  .tab-badge { position: absolute; top: -0.375rem; right: -0.5rem; min-width: 1rem; padding: 0 0.1875rem; box-sizing: border-box; border-radius: 999px; background: var(--accent); color: #fff;
+    font: 700 0.6875rem/1rem var(--display); text-align: center; }
+  :root[data-theme="dark"] .tab-badge { color: #10131a; }
+  .app-body { grid-template-rows: auto minmax(0, 1fr); }
+  .app-body > .app-main { grid-row: 2; }
+  .page-name { grid-row: 1; margin: 0; padding: 0.5rem var(--gut) 0.4375rem; font: 650 1.0625rem/1.25 var(--display); background: var(--bg); border-bottom: 1px solid var(--line); }
+  .has-strip .page-name { border-top: 0; }
+  /* (titles that would only say it again) */
+  .sheet-part:not([data-part="other"]) > .card > .card-head > h2, .fill-pane > .pane-head h2, .mn-over:first-child > .card-head > h2 { display: none; }
+  .sheet-part:not([data-part="other"]) > .card > .card-head:not(:has(> :not(h2))) { display: none; }
+  .sheet-part:not([data-part="other"]) > .card > .card-head, .mn-over:first-child > .card-head { justify-content: flex-end; }
+  .app-main { padding-top: 0.625rem; }
+
+  /* ---------------------------------------------- inspector: opens over the page, from the side */
+  .app-insp { display: none; position: fixed; z-index: 150; top: 0; right: 0; bottom: 0; width: min(24rem, 90vw); border-left: 1px solid var(--line-strong); box-shadow: 0 0 2.5rem rgba(0, 0, 0, .4); }
+  .insp-back { position: fixed; inset: 0; z-index: 149; background: rgba(10, 14, 24, .5); }
+  .app:not(.insp-open) .insp-back { display: none !important; }
+  .insp-open .app-insp { display: flex; }
+  .insp-tabs { align-items: center; padding: 0 0.25rem 0 0.5rem; }
+  .insp-tabs button { min-height: var(--tap); padding-inline: 0.875rem; font-size: 0.875rem; }
+  .insp-tabs .insp-close { margin-left: auto; width: var(--tap); padding: 0; font-size: 1.375rem; line-height: 1; }
+  .insp-body { padding: 0.875rem 1rem 1.5rem; overscroll-behavior: contain; }
+
+  /* ---------------------------------------------- status bar: a row of buttons */
+  .app-sb { gap: 0.5rem; padding: 0 var(--gut); }
+  .app.has-band .app-sb > :is(.sb-sep, .sb-save, span:not(.grow):not(.sb-tools):not(.over)) { display: none; }
+  .app-sb .status { min-width: 0; flex: 0 1 auto !important; height: 2rem; padding: 0 0.75rem; font-size: 0.8125rem; overflow: hidden; text-overflow: ellipsis; }
+  .app-sb > .sb-tools { flex: none !important; display: flex !important; gap: 0.375rem; overflow: visible !important; }
+  .sb-tool { display: inline-flex !important; align-items: center; justify-content: center; gap: 0.375rem; min-width: 2.5rem; height: 2.5rem; padding: 0 0.5rem; font: 600 0.8125rem/1 var(--display); cursor: pointer;
+    color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 0.5rem; }
+  .sb-tool:disabled { opacity: .4; cursor: default; }
+  .sb-tool[aria-expanded="true"] { color: var(--info); border-color: var(--info); background: var(--info-soft); }
+  .sb-tool:focus-visible { outline: 2px solid var(--info); outline-offset: 1px; }
+  .sb-tool .tb-ico, .sb-tool .d20 { width: 1.1875rem; height: 1.1875rem; }
+
+  /* the dice, over the foot of the page */
+  .app > .dice-panel { display: none; position: fixed; z-index: 100; right: var(--gut); bottom: calc(var(--sb-h) + 0.625rem); width: min(24rem, calc(100vw - 2 * var(--gut))); max-height: min(16rem, 50vh);
+    background: var(--paper); border: 1px solid var(--line-strong); border-radius: 0.75rem; box-shadow: 0 0.5rem 2rem rgba(0, 0, 0, .4); padding: 0.5rem 0.75rem 0.75rem; }
+  .app > .dice-panel.open { display: flex; }
+  .dice-head { gap: 0.25rem; }
+  .dice-head .linkish { padding: 0.5rem; }
+  .dice-head .icon { display: inline-flex !important; align-items: center; justify-content: center; width: 2.25rem; height: 2.25rem; font-size: 1.25rem; }
+  .dice-free { padding-top: 0.625rem; }
+  .dice-free .dice-roll { height: 2.5rem; padding: 0 0.875rem; }
+  .dice-free .dice-mod { width: 5rem; height: 2.5rem; }
+  .toast { bottom: calc(var(--sb-h) + 1rem); }
+
+  /* ---------------------------------------------- controls big enough for a finger */
+  .btn { min-height: 2.25rem; padding: 0.3125rem 0.875rem; font-size: 0.875rem; }
+  .btn.small { min-height: 2.125rem; padding: 0.25rem 0.75rem; font-size: 0.8125rem; }
+  .seg button { min-height: 2.125rem; padding: 0.25rem 0.75rem; }
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not(.tb-spin input):not(.stepper input):not(.hero-name), select { min-height: 2.25rem; }
+  .stepper, .grid-table .stepper, .big-tile .bt-ctl .stepper { height: 2.375rem; }
+  .stepper button, .grid-table .stepper button, .big-tile .bt-ctl .stepper button { width: 2.25rem; font-size: 1.0625rem; }
+  .stepper input, .grid-table .stepper input { width: 2.5rem; min-height: 0; padding: 0; }
+  .add-btn { width: 2.25rem; height: 2.25rem; font-size: 1.125rem; }
+  .xfer .adv-add { width: 5.375rem; }
+  .adv-count .add-btn { width: 1.75rem; }
+  .icon { min-width: 2.25rem; min-height: 2.25rem; }
+  input[type=checkbox], input[type=radio] { width: 1.25rem; height: 1.25rem; }
+  .linkish { padding-block: 0.375rem; }
+
+  /* an open minion's pages, the same way */
+  .mn-pages { flex-wrap: nowrap; flex: 1 1 16rem; }
+  .mn-pages button { flex: 1 1 0; min-width: 0; height: 2.375rem; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+  .mn-pages .tab-face .tb-ico { width: 1.25rem; height: 1.25rem; }
+  .mn-pages .on > .tab-face { color: inherit; }
+
+  /* (lists that fill the page always get some room: if there's too little, the page scrolls) */
+  .fill-pane > .xfer { flex-shrink: 0; min-height: 16rem; }
+
+  /* menus and search */
+  .art-menu { min-width: 14rem; max-width: calc(100vw - 1rem); max-height: calc(100vh - 1rem); overflow: auto; }
+  .art-menu button { min-height: 2.625rem; font-size: 0.875rem; }
+  .pal-i { min-height: 2.625rem; }
+
+  .xfer .grid-table .stepper button { width: 1.75rem; }
+  .big-tile .bt-ctl .stepper { width: min(100%, 8rem); }
+
+  /* Skills: the rules open under the skill tapped, so there's no pane for them */
+  /* (and the page scrolls, not the list in it) */
+  .app-main:has(> .stack > .sk-split) { overflow: auto; padding-bottom: 1.5rem; }
+  .app-main:has(> .stack > .sk-split) > .stack { height: auto; }
+  .sk-split { display: block; height: auto; }
+  .sk-rules-pane { display: none; }
+  .sk-table-wrap { height: auto; max-height: none; overflow: visible; }
+  .sk-table > * > tr.adv-drop > td, .sk-table > * > tr.adv-drop:hover > td { height: auto; padding: 0; background: none; }
+
+  /* The Sheet: one part at a time (js/mm/app.js sheetTabs) */
+  .sheet-v.sheet-part { display: flex; flex-direction: column; align-items: stretch; gap: 0.625rem; }
+  .sheet-part .card { min-width: 0; }
+  .edit-hint { margin: 0; padding: 0.75rem 0.875rem; font-size: 0.875rem; line-height: 1.45; color: var(--ink); background: var(--info-soft); border-left: 3px solid var(--info); border-radius: var(--radius); }
+  /* (abilities over defenses until there's room for the defenses' names beside them, and the small tiles in as many
+     columns as fit) */
+  @container abdef (max-width: 52rem) {
+    .abdef { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+    .abdef-half { grid-row: auto; grid-template-rows: none; }
+    .abdef-half + .abdef-half { padding-left: 0; border-left: 0; margin-top: 0.875rem; }
+    .abdef-core { grid-row: auto; grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(5.25rem, 1fr)); grid-template-rows: none; grid-auto-rows: auto; margin-bottom: 0.75rem; }
+  }
+
+  /* what otherwise only shows under the pointer */
+  .cc-art-btn { opacity: 1 !important; }
+}
+
+@media screen and (max-width: 47.9375rem) {
+  .phone-only { display: revert !important; }
+  :root { --gut: 0.75rem; }
+  /* (at less than 16px, an iPhone zooms the page in when you tap into a field) */
+  input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea { font-size: max(1rem, 16px) !important; }
+
+  /* the inspector comes up from the bottom instead */
+  .app-insp { top: auto; left: 0; width: auto; height: min(80vh, 44rem); border-left: 0; border-top: 1px solid var(--line-strong); border-radius: 0.875rem 0.875rem 0 0; overflow: hidden; }
+  .sb-insp-l { display: none; }
+
+  /* ---------------------------------------------- character list: two to a row */
+  .home-find { flex-wrap: wrap; gap: 0.5rem; }
+  .home-find .hf-search { flex: 1 1 100%; max-width: none; }
+  .char-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.625rem; }
+  .char-new { min-height: 11rem; }
+  .cc-info { padding: 0.5rem 0.625rem 0.625rem; }
+  /* the license notice wraps rather than being cut off */
+  .app:not(.has-band) .app-sb > :is(span:first-child, .sb-sep, .sb-save) { display: none; }
+  .app:not(.has-band) .app-sb > .sb-license { white-space: normal; line-height: 1.35; }
+
+  /* ---------------------------------------------- cards */
+  .card { padding: 0.75rem; }
+  .stack { gap: 0.625rem; }
+
+  .pp-size, .pp-grip { display: none !important; }   /* (one to a row: nothing to arrange) */
+  .cond-toggles, .cp-conds .cond-toggles { gap: 0.4375rem; }
+  .cond-t, .cp-conds .cond-t { min-height: 2.125rem; padding: 0.25rem 0.75rem; font-size: 0.8125rem; }
+  .abdef-core .hp-btns { gap: 0.375rem; }
+  .abdef-core .hp-btns .btn { min-width: 2.25rem; padding: 0; }
+  .abdef-core .st-tile.core { grid-template-rows: auto 1.5rem auto; row-gap: 0.25rem; }
+
+  /* ---------------------------------------------- one list at a time (js/mm/app.js panePick) */
+  .pane-pick { flex: none; display: flex !important; gap: 0.1875rem; margin-bottom: 0.625rem; padding: 0.1875rem; border: 1px solid var(--line); border-radius: 0.625rem; background: var(--paper-2); }
+  .pane-pick button { flex: 1; min-height: 2.25rem; padding: 0 0.5rem; font: 600 0.875rem/1 var(--display); color: var(--muted); background: none; border: 0; border-radius: 0.4375rem; cursor: pointer; }
+  .pane-pick button.on { color: #fff; background: var(--info); }
+  :root[data-theme="dark"] .pane-pick button.on { color: #10131a; }
+  .pane-pick button:focus-visible { outline: 2px solid var(--info); outline-offset: 1px; }
+  .pane-head { margin-bottom: 0.625rem; }
+
+  /* ---------------------------------------------- tables whose rows wrap: a row is a small grid of its cells */
+  :is(.sk-table, .xfer .grid-table), :is(.sk-table, .xfer .grid-table) > :is(thead, tbody) { display: block; }
+  :is(.sk-table, .xfer .grid-table) > * > tr { display: grid; align-items: center; column-gap: 0.625rem; padding: 0.4375rem 0.625rem; border-bottom: 1px solid var(--line); }
+  :is(.sk-table, .xfer .grid-table) > * > tr > :is(th, td) { height: auto; padding: 0 !important; border: 0; background: none !important; }
+  :is(.sk-table, .xfer .grid-table) > * > tr > td:empty { display: none; }
+  :is(.sk-table, .xfer .grid-table) > * > tr.sel { background: var(--sel); }
+  /* (the keyboard's focus lines run along the whole row, as its cells no longer join up) */
+  :is(.sk-table, .xfer .grid-table) > tbody > tr:focus-visible { box-shadow: inset 0 1px var(--info), inset 0 -1px var(--info); }
+  :is(.sk-table, .xfer .grid-table) > tbody > tr:focus-visible > td { box-shadow: none; }
+  :is(.sk-table, .xfer .grid-table) > * > tr.adv-drop { display: block; padding: 0; }
+  :is(.sk-table, .xfer .grid-table) > tbody > tr.adv-drop > td { display: block; }
+
+  /* Skills: the name over its ability, the ranks, then the total over any bonus in it. */
+  .sk-table > * > tr { grid-template-columns: minmax(0, 1fr) auto 2.5rem; min-height: 3.25rem; }
+  .sk-table > thead > tr { min-height: 0; padding-block: 0.5rem; background: var(--paper-2); }
+  .sk-table > thead > tr > :is(th:nth-child(2), th:nth-child(4), th:nth-child(6)), .sk-table > * > tr > td.capc { display: none; }
+  .sk-table > thead > tr > th.sk-rk { width: 7rem; text-align: center; }
+  .sk-table > * > tr > td:first-child { grid-area: 1 / 1; font-size: 0.875rem; }
+  .sk-table > * > tr > td:nth-child(2):not(.sk-rk) { grid-area: 2 / 1; font-size: 0.75rem; }
+  .sk-table > * > tr > td.sk-rk { grid-area: 1 / 2 / span 2; width: auto; }
+  .sk-table > * > tr > td.total { grid-area: 1 / 3 / span 2; font-size: 1rem; text-align: right; }
+  .sk-table > * > tr > td.delta:not(:empty) { grid-area: 2 / 3; font-size: 0.75rem; text-align: right; }
+  .sk-table > * > tr > td.delta:not(:empty) + .total { grid-row: 1; }
+  .sk-table > * > tr.sub { padding-left: 1.5rem; }
+  .sk-table > * > tr.sub > td:first-child { grid-area: 1 / 1 / span 2; }
+  .sk-table > * > tr.sub .spec-cell:not(.custom) select { max-width: none; }
+  .sk-table > * > tr.sub .spec-cell.custom { flex-wrap: wrap; }
+  .sk-table > * > tr.sub .spec-cell.custom select { flex: 1 1 0; width: auto; max-width: none; }
+  .sk-table > * > tr.sub .spec-cell.custom input { order: 1; flex: 1 1 100%; }
+  .sk-table .add-btn.add-spec { width: 2rem; height: 2rem; margin-left: 0.375rem; }
+
+  /* Advantages: name, ranks, points and remove on one line; what it's for under them */
+  .xfer { grid-template-columns: minmax(0, 1fr); }
+  .xfer[data-pane="mine"] > .xfer-col:last-child, .xfer[data-pane="cat"] > .xfer-col:first-child { display: none; }
+  .xfer-col:first-child .grid-table > thead { display: none; }
+  .xfer-col:first-child .grid-table > * > tr { grid-template-columns: minmax(0, 1fr) auto 1.5rem 2.25rem; row-gap: 0.4375rem; min-height: 3.25rem; }
+  .xfer-col:first-child .grid-table > * > tr > td:nth-child(3) { grid-area: 2 / 1 / auto / -1; }
+  .xfer-col:first-child .grid-table > * > tr > td:nth-child(2):has(> .faint) { visibility: hidden; width: 0; }
+  .xfer-col:first-child .grid-table > * > tr > td:nth-child(1) { font-size: 0.875rem; }
+  .xfer-col:last-child .grid-table > * > tr { grid-template-columns: 4.625rem minmax(0, 1fr) auto; }
+  .xfer-col:last-child .grid-table > * > tr > .adv-add { width: auto; }
+  .xfer-tools .seg { flex: 1 1 100%; display: flex; gap: 0.25rem; }
+  .xfer-tools .seg button { flex: 1 1 auto; padding-inline: 0.25rem; }
+
+  .sk-table > * > tr.sub { align-items: center; }
+  .sk-table > * > tr.sub > td::before, .sk-table > * > tr.sub > td::after { display: none !important; }
+  .sk-table > * > tr.sub > td.total { font-size: 1rem; }
+  .sk-table > * > tr.sub > :is(td.sk-rk, td.total) { grid-row: 1; align-self: center; }
+  .sk-table > * > tr.sub > td:first-child { grid-row: 1; }
+  .sk-table .spec-cell .spec-x { min-width: 1.75rem; padding: 0; }
+
+
+  /* ---------------------------------------------- Abilities & Defenses: each trait's total, name and ranks on one
+     line, its rules folded away under them */
+  .ad-page { gap: 1.25rem; padding: 0; }
+  .ad-page .ab-grid, .ad-page .def-grid { grid-template-columns: minmax(0, 1fr); }
+  .def-card { width: 100%; }
+  .big-tile { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.25rem 0.75rem; padding: 0.625rem 0.75rem; align-items: center; }
+  .big-tile > .bt-top { grid-area: 1 / 1; } .bt-name { font-size: 0.9375rem; }
+  .big-tile > .bt-value { grid-area: 2 / 1; min-height: 2.25rem; }
+  .big-tile .bt-abbr { margin-left: 0; align-self: center; }
+  .big-tile > .bt-ctl { grid-area: 1 / 2 / span 2; max-width: 9rem; }
+  .big-tile > :is(.bt-src, .bt-rules, .bt-foot) { grid-column: 1 / -1; min-height: 0; }
+  .big-tile > .bt-foot { justify-content: flex-start; padding-top: 0; border-top: 0; } .big-tile > .bt-foot:empty { display: none; }
+  .bt-foot label.inline { min-height: 2.25rem; }
+  .big-tile .bt-ctl .stepper { width: 7.5rem; }
+  .bt-rules > summary { display: inline-flex; align-items: center; min-height: 2.25rem; padding-right: 1rem; font-size: 0.8125rem; font-weight: 600; color: var(--info); cursor: pointer; }
+  .bt-rules > .bt-desc { padding-bottom: 0.375rem; font-size: 0.84375rem !important; }
+
+  /* ---------------------------------------------- Biography: nothing scrolls inside the page but long text */
+  .bio, .bio-main, .bio-side { gap: 0.625rem; }
+  .bio-id { height: auto; }
+  .bio-id > .bio-grid { overflow: visible; gap: 0.75rem; }
+  .bio-line { min-height: 2.375rem; padding-block: 0.4375rem; }
+  .bio-story { height: auto; } .bio-story > .bio-area { flex: none; height: 16rem; }
+  .bio-side > .card { min-height: 0; }
+  .bio-row.rel, .bio-row.comp { grid-template-columns: minmax(0, 1fr) auto; }
+  .bio-row > :not(.icon) { grid-column: 1; }
+  .bio-row > .icon { grid-area: 1 / 2; }
+  .bio-row.rel .bio-note { grid-column: 1 / -1; }
+
+  /* ---------------------------------------------- Minions */
+  .mn-chips { padding-inline: var(--gut); scrollbar-width: none; }
+  .mn-chip { height: 2.375rem; }
+  .mn-grid { grid-template-columns: minmax(0, 1fr); }
+  .mn-head { gap: 0.5rem; padding: 0.5rem var(--gut); }
+  .mn-head > * { order: 2; }
+  .mn-head > :is(.tb-avatar, .mn-name-in, .tb-more) { order: 1; }
+  .mn-head > .mn-name-in { flex: 1 1 8rem; min-width: 0; }
+  .mn-head > .mn-role { order: 1; }
+  .mn-head .tb-more, .mn-card .tb-more { width: 2.375rem; height: 2.375rem; }
+  .mn-head > .mn-total { margin-left: auto; }
+  .mn-head > .mn-pages { order: 3; flex: 1 1 100%; min-width: 0; margin: 0; }
+  .ab-tile > .bt-rules { grid-row: 3; }
+  .ab-tile > .bt-foot { grid-area: 3 / 2; align-self: start; justify-self: end; z-index: 1; }
+  .def-grid > .def-h.act { order: 1; } .def-grid > .def-active { order: 2; } .def-grid > .def-h.res { order: 3; margin-top: 0.75rem; } .def-grid > .def-res { order: 4; }
+  .insp-body, .xfer-scroll, .app-main { scrollbar-gutter: auto; }
+
+  /* ---------------------------------------------- dialogs */
+  .ask-wrap { padding: 0.75rem; }
+  .ask { max-height: calc(100vh - 1.5rem); max-height: calc(100dvh - 1.5rem); overflow: auto; padding: 1rem; }
+  .ask-btns .btn { flex: 1; min-height: 2.625rem; }
+  .ask-input { width: 100%; }
+  .ts-b { min-height: 2.75rem; }
+  .nc-opts { grid-template-columns: minmax(0, 1fr); }
+  .nc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .nc-card small { overflow-wrap: anywhere; }
+  .shortcuts dl { grid-template-columns: minmax(0, 1fr); }
+  .shortcuts dd { margin-bottom: 0.5rem; }
+  .ver-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .core-pop { max-height: 70vh; }
+  .palette-wrap { padding: 0.5rem; }
+
+  /* several characters selected */
+  .bulk-bar { gap: 0.5rem; padding: 0.625rem; }
+  .bulk-bar .grow, .bulk-sep { display: none; }
+  .bulk-f { flex: 1 1 5.5rem; display: grid; gap: 0.1875rem; }
+  .bulk-f :is(select, input) { width: 100%; height: 2.25rem; }
+  .bulk-bar > .btn { flex: 1 1 6.5rem; }
+
+  /* homebrew rules: the whole screen, the list of rule sets over the one being edited */
+  .brew-wrap { padding: 0; }
+  .brew { width: 100%; height: 100%; border: 0; border-radius: 0; }
+  .brew-head { padding: 0.5rem 0.75rem; }
+  .brew-head .muted { display: none; }
+  .brew-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .brew-list { max-height: 34vh; border-right: 0; border-bottom: 1px solid var(--line); }
+  .brew-ed { padding: 0.75rem 0.75rem 0; overflow: auto; }
+  .brew-pane { flex: none; overflow: visible; }
+  .brew-empty { justify-content: flex-start; }
+  .brew-ed .seg { display: flex; flex-wrap: wrap; gap: 0.3125rem; }
+  .brew-ed .seg button { flex: 1 1 auto; }
+  .brew-foot { flex-wrap: wrap; position: sticky; bottom: 0; z-index: 2; margin-top: auto; background: var(--paper); }
+  .brew-foot .grow { display: none; } .brew-foot .btn { flex: 1 1 auto; }
+  .brew-split { grid-template-columns: minmax(0, 1fr); }
+  .brew-pick { position: static; } .brew-pick-list { max-height: 14rem; } .brew-pi { min-height: 2.375rem; align-items: center; }
+  .bf, .brew-grid .bf { grid-template-columns: minmax(0, 1fr); } .bf-h { grid-column: 1; }
+  .brew-grid { grid-template-columns: minmax(0, 1fr); }
+
+  /* ---------------------------------------------- very little room (large text on a small phone) */
+  .cp-roll, .cp-t { flex-wrap: wrap; }
+  .sheet-v .adv-play { grid-template-columns: minmax(0, 1fr); }
+  .cp-state { grid-template-columns: minmax(0, 1fr) auto; } .cp-k { min-width: 0; white-space: normal; }
+  @container main (max-width: 19rem) {
+    .sk-table > * > tr:not(.adv-drop) { grid-template-columns: minmax(0, 1fr) 2.75rem; }
+    .sk-table > thead > tr > th.sk-rk { display: none; }
+    .sk-table > * > tr > td.sk-rk:not(:empty) { grid-area: 3 / 1 / auto / -1; margin-top: 0.375rem; text-align: left; }
+    .sk-table > * > tr > td.total { grid-area: 1 / 2 / span 2; }
+    .sk-table > * > tr > td.delta:not(:empty) { grid-area: 2 / 2; }
+    .sk-table > * > tr.sub > td:first-child { grid-area: 1 / 1; }
+    .xfer-col:first-child .grid-table > * > tr { grid-template-columns: minmax(0, 1fr) 1.5rem 2.25rem; }
+    .xfer-col:first-child .grid-table > * > tr > td:nth-child(2) { grid-area: 3 / 1 / auto / -1; }
+    .xfer-col:first-child .grid-table > * > tr > td:nth-child(2):has(> .faint) { display: none; }
+  }
+}

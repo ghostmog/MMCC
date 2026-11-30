@@ -146,7 +146,8 @@ var BREWUI = (function () {
   const TABS = [['overview', 'Overview'], ['effects', 'Effects'], ['mods', 'Extras & flaws'], ['new', 'New effects'], ['speed', 'Speed'], ['damage', 'Damage'], ['notes', 'Notes'], ['json', 'JSON']];
   function editor(rs) {
     const body = { overview: tabOverview, effects: tabEffects, mods: tabMods, new: tabNew, speed: tabSpeed, damage: tabDamage, notes: tabNotes, json: tabJson }[ed.tab] || tabOverview;
-    return h('section', { class: 'brew-ed' },
+    // (on a phone this scrolls, rather than the pane in it: css/mobile.css)
+    return h('section', { class: 'brew-ed', 'data-scroll': SHELL.phone() ? 'brew-ed:' + ed.tab : null },
       h('div', { class: 'brew-title' }, W.textIn('bn-name', rs.name, (v) => rs.name = v, { class: 'brew-name', placeholder: 'Name of these rules', 'aria-label': 'Name' })),
       h('nav', { class: 'seg brew-tabs', role: 'tablist' }, TABS.map(([id, l]) => h('button', { role: 'tab', class: ed.tab === id ? 'on' : '', 'aria-selected': ed.tab === id ? 'true' : 'false', onclick: () => { ed.tab = id; ed.json = null; draw(); } }, l))),
       h('div', { class: 'brew-pane', 'data-scroll': 'brew-pane:' + ed.tab }, body(rs)),

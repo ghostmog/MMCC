@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- Development only: the app in a frame the size of another screen (js/dev-view.js). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
+<title>MMCC</title>
+<link rel="stylesheet" href="device.css">
+</head>
+<body>
+<main id="stage"><div id="screen"></div></main>
+<footer>
+  <span id="size"></span>
+  <span class="grow"></span>
+  <span class="dev">Development · Ctrl+R / Ctrl+Shift+R</span>
+  <span id="curves"></span>
+  <select id="view" aria-label="View" title="Development: show the app at another screen size"></select>
+</footer>
+<script src="../js/dev-view.js"></script>
+<script src="../js/dev-curve.js"></script>
+<script src="device.js"></script>
+</body>
+</html>
